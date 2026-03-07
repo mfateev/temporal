@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package temporal.server.chasm.lib.blockdevice.proto.v1;
+
+option go_package = "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepb";
+
+enum VolumeStatus {
+    VOLUME_STATUS_UNSPECIFIED = 0;
+    VOLUME_STATUS_ACTIVE = 1;
+    VOLUME_STATUS_TERMINATED = 2;
+}
+
+message VolumeState {
+    VolumeStatus status = 1;
+    uint32 block_size_bytes = 2;
+    uint64 size_bytes = 3;
+}

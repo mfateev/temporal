@@ -1,0 +1,105 @@
+package blockdevice
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"go.temporal.io/server/chasm"
+	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
+)
+
+func TestNewVolume(t *testing.T) {
+	ctx := &chasm.MockMutableContext{
+		MockContext: chasm.MockContext{
+			HandleNow: func(chasm.Component) time.Time {
+				return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+			},
+		},
+	}
+
+	t.Run("creates volume with specified block size", func(t *testing.T) {
+		req := &blockdevicepb.CreateVolumeRequest{
+			VolumeId:       "test-volume",
+			SizeBytes:      1 << 30, // 1 GiB
+			BlockSizeBytes: 8192,
+		}
+		volume, err := NewVolume(ctx, req)
+		require.NoError(t, err)
+		require.Equal(t, uint32(8192), volume.BlockSizeBytes)
+		require.Equal(t, uint64(1<<30), volume.SizeBytes)
+		require.Equal(t, blockdevicepb.VOLUME_STATUS_UNSPECIFIED, volume.Status)
+	})
+
+	t.Run("defaults block size to 4096", func(t *testing.T) {
+		req := &blockdevicepb.CreateVolumeRequest{
+			VolumeId:  "test-volume",
+			SizeBytes: 1 << 20,
+		}
+		volume, err := NewVolume(ctx, req)
+		require.NoError(t, err)
+		require.Equal(t, uint32(4096), volume.BlockSizeBytes)
+	})
+}
+
+func TestVolumeLifecycleState(t *testing.T) {
+	ctx := &chasm.MockContext{}
+	cases := []struct {
+		status   blockdevicepb.VolumeStatus
+		expected chasm.LifecycleState
+	}{
+		{blockdevicepb.VOLUME_STATUS_UNSPECIFIED, chasm.LifecycleStateRunning},
+		{blockdevicepb.VOLUME_STATUS_ACTIVE, chasm.LifecycleStateRunning},
+		{blockdevicepb.VOLUME_STATUS_TERMINATED, chasm.LifecycleStateFailed},
+	}
+	for _, tc := range cases {
+		volume := &Volume{VolumeState: &blockdevicepb.VolumeState{Status: tc.status}}
+		require.Equal(t, tc.expected, volume.LifecycleState(ctx))
+	}
+}
+
+func TestVolumeTransitions(t *testing.T) {
+	ctx := &chasm.MockMutableContext{
+		MockContext: chasm.MockContext{
+			HandleNow: func(chasm.Component) time.Time {
+				return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+			},
+		},
+	}
+
+	t.Run("activate from unspecified", func(t *testing.T) {
+		v := &Volume{VolumeState: &blockdevicepb.VolumeState{}}
+		require.NoError(t, TransitionActivate.Apply(v, ctx, nil))
+		require.Equal(t, blockdevicepb.VOLUME_STATUS_ACTIVE, v.Status)
+	})
+
+	t.Run("terminate from active", func(t *testing.T) {
+		v := &Volume{VolumeState: &blockdevicepb.VolumeState{Status: blockdevicepb.VOLUME_STATUS_ACTIVE}}
+		require.NoError(t, TransitionTerminate.Apply(v, ctx, nil))
+		require.Equal(t, blockdevicepb.VOLUME_STATUS_TERMINATED, v.Status)
+	})
+
+	t.Run("activate rejects already active", func(t *testing.T) {
+		v := &Volume{VolumeState: &blockdevicepb.VolumeState{Status: blockdevicepb.VOLUME_STATUS_ACTIVE}}
+		require.Error(t, TransitionActivate.Apply(v, ctx, nil))
+	})
+
+	t.Run("terminate rejects unspecified", func(t *testing.T) {
+		v := &Volume{VolumeState: &blockdevicepb.VolumeState{}}
+		require.Error(t, TransitionTerminate.Apply(v, ctx, nil))
+	})
+}
+
+func TestVolumeTerminate(t *testing.T) {
+	ctx := &chasm.MockMutableContext{
+		MockContext: chasm.MockContext{
+			HandleNow: func(chasm.Component) time.Time {
+				return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+			},
+		},
+	}
+	v := &Volume{VolumeState: &blockdevicepb.VolumeState{Status: blockdevicepb.VOLUME_STATUS_ACTIVE}}
+	_, err := v.Terminate(ctx, chasm.TerminateComponentRequest{})
+	require.NoError(t, err)
+	require.Equal(t, blockdevicepb.VOLUME_STATUS_TERMINATED, v.Status)
+}

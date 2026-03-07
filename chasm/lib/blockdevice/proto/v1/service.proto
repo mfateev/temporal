@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package temporal.server.chasm.lib.blockdevice.proto.v1;
+
+option go_package = "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepb";
+
+import "chasm/lib/blockdevice/proto/v1/request_response.proto";
+import "temporal/server/api/routing/v1/extension.proto";
+
+service BlockDeviceService {
+    rpc CreateVolume(CreateVolumeRequest) returns (CreateVolumeResponse) {
+        option (temporal.server.api.routing.v1.routing).business_id = "volume_id";
+    }
+}
