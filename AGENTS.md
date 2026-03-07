@@ -101,3 +101,10 @@ When planning (under 'Software Engineering Tasks'):
   c. Complexity trade-offs
   d. Security trade-offs
 7. Reason about the failure modes of your design. How does it handle crashes? A 10x increase in load?
+
+# Blockdevice Branch Policy
+- The blockdevice feature is **not** planned for release until it is fully ready.
+- Do not merge blockdevice work into release/mainline branches until explicitly directed.
+- Implement blockdevice work in phase branches (for example, `phase1-blockdevice`, `phase2-blockdevice`).
+- Merge blockdevice phase branches into the long-lived integration branch `blockdevice`.
+- Open blockdevice PRs against `blockdevice` until release readiness is explicitly approved.
