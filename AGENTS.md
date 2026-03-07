@@ -22,6 +22,14 @@ Before starting the implementation of any request, you MUST REVIEW the following
 - **Tools vs. Text:** Use tools for actions, text output *only* for communication. Do not add explanatory comments within tool calls or code blocks unless specifically part of the required code/command itself.
 - **Handling Inability:** If unable/unwilling to fulfill a request, state so briefly (1-2 sentences) without excessive justification. Offer alternatives if appropriate.
 
+# Container Context
+- Additional environment guidance is documented in `/home/dev/CLAUDE.md`.
+- Task-specific context is documented in `/home/dev/task/CLAUDE.md` and `/home/dev/task/TASK_STATUS.md`.
+- Git push policy in this container:
+  - Push only to `origin` (your fork).
+  - Do not push directly to `main` or `master`; use feature/task branches.
+  - Keep upstream pushes disabled.
+
 
 # Development Guide
 ## Project Structure
