@@ -23,11 +23,11 @@ func TestNewVolume(t *testing.T) {
 		req := &workflowservice.CreateVolumeRequest{
 			VolumeId:       "test-volume",
 			SizeBytes:      1 << 30, // 1 GiB
-			BlockSizeBytes: 8192,
+			BlockSizeBytes: 4096,
 		}
 		volume, err := NewVolume(ctx, req)
 		require.NoError(t, err)
-		require.Equal(t, uint32(8192), volume.BlockSizeBytes)
+		require.Equal(t, uint32(4096), volume.BlockSizeBytes)
 		require.Equal(t, uint64(1<<30), volume.SizeBytes)
 		require.Equal(t, blockdevicepb.VOLUME_STATUS_UNSPECIFIED, volume.Status)
 	})
@@ -40,6 +40,16 @@ func TestNewVolume(t *testing.T) {
 		volume, err := NewVolume(ctx, req)
 		require.NoError(t, err)
 		require.Equal(t, uint32(4096), volume.BlockSizeBytes)
+	})
+
+	t.Run("rejects unsupported block size", func(t *testing.T) {
+		req := &workflowservice.CreateVolumeRequest{
+			VolumeId:       "test-volume",
+			SizeBytes:      1 << 20,
+			BlockSizeBytes: 8192,
+		}
+		_, err := NewVolume(ctx, req)
+		require.Error(t, err)
 	})
 }
 

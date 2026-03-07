@@ -18,4 +18,9 @@ var FrontendModule = fx.Module(
 	"chasm.lib.blockdevice.frontend",
 	fx.Provide(blockdevicepb.NewBlockDeviceServiceLayeredClient),
 	fx.Provide(NewFrontendHandler),
+	fx.Invoke(func(registry *chasm.Registry) error {
+		// Frontend needs the component registration for ComponentRef serialization,
+		// but does not need task executors.
+		return registry.Register(newComponentOnlyLibrary())
+	}),
 )

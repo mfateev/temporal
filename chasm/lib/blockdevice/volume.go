@@ -55,9 +55,9 @@ func NewVolume(
 	_ chasm.MutableContext,
 	req *workflowservice.CreateVolumeRequest,
 ) (*Volume, error) {
-	blockSize := uint32(req.GetBlockSizeBytes())
-	if blockSize == 0 {
-		blockSize = defaultBlockSizeBytes
+	blockSize, err := resolveBlockSizeBytes(req.GetBlockSizeBytes())
+	if err != nil {
+		return nil, err
 	}
 	return &Volume{
 		VolumeState: &blockdevicepb.VolumeState{

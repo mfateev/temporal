@@ -35,8 +35,8 @@ func (h *handler) CreateVolume(
 	if frontendReq.GetSizeBytes() <= 0 {
 		return nil, serviceerror.NewInvalidArgument("size_bytes must be > 0")
 	}
-	if frontendReq.GetBlockSizeBytes() != 0 && frontendReq.GetBlockSizeBytes() != int32(defaultBlockSizeBytes) {
-		return nil, serviceerror.NewInvalidArgumentf("block_size_bytes must be 0 or %d", defaultBlockSizeBytes)
+	if _, err := resolveBlockSizeBytes(frontendReq.GetBlockSizeBytes()); err != nil {
+		return nil, serviceerror.NewInvalidArgument(err.Error())
 	}
 
 	result, err := chasm.StartExecution(
