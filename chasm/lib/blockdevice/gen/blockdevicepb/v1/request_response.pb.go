@@ -11,6 +11,7 @@ import (
 	sync "sync"
 	unsafe "unsafe"
 
+	v1 "go.temporal.io/api/workflowservice/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
@@ -23,14 +24,11 @@ const (
 )
 
 type CreateVolumeRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	NamespaceId    string                 `protobuf:"bytes,1,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
-	VolumeId       string                 `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	SizeBytes      uint64                 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	BlockSizeBytes uint32                 `protobuf:"varint,4,opt,name=block_size_bytes,json=blockSizeBytes,proto3" json:"block_size_bytes,omitempty"`
-	RequestId      string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state           protoimpl.MessageState  `protogen:"open.v1"`
+	NamespaceId     string                  `protobuf:"bytes,1,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	FrontendRequest *v1.CreateVolumeRequest `protobuf:"bytes,2,opt,name=frontend_request,json=frontendRequest,proto3" json:"frontend_request,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *CreateVolumeRequest) Reset() {
@@ -70,40 +68,18 @@ func (x *CreateVolumeRequest) GetNamespaceId() string {
 	return ""
 }
 
-func (x *CreateVolumeRequest) GetVolumeId() string {
+func (x *CreateVolumeRequest) GetFrontendRequest() *v1.CreateVolumeRequest {
 	if x != nil {
-		return x.VolumeId
+		return x.FrontendRequest
 	}
-	return ""
-}
-
-func (x *CreateVolumeRequest) GetSizeBytes() uint64 {
-	if x != nil {
-		return x.SizeBytes
-	}
-	return 0
-}
-
-func (x *CreateVolumeRequest) GetBlockSizeBytes() uint32 {
-	if x != nil {
-		return x.BlockSizeBytes
-	}
-	return 0
-}
-
-func (x *CreateVolumeRequest) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
+	return nil
 }
 
 type CreateVolumeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId      string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	RunId         string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState   `protogen:"open.v1"`
+	FrontendResponse *v1.CreateVolumeResponse `protobuf:"bytes,1,opt,name=frontend_response,json=frontendResponse,proto3" json:"frontend_response,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CreateVolumeResponse) Reset() {
@@ -136,36 +112,23 @@ func (*CreateVolumeResponse) Descriptor() ([]byte, []int) {
 	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *CreateVolumeResponse) GetVolumeId() string {
+func (x *CreateVolumeResponse) GetFrontendResponse() *v1.CreateVolumeResponse {
 	if x != nil {
-		return x.VolumeId
+		return x.FrontendResponse
 	}
-	return ""
-}
-
-func (x *CreateVolumeResponse) GetRunId() string {
-	if x != nil {
-		return x.RunId
-	}
-	return ""
+	return nil
 }
 
 var File_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto protoreflect.FileDescriptor
 
 const file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDesc = "" +
 	"\n" +
-	"Etemporal/server/chasm/lib/blockdevice/proto/v1/request_response.proto\x12.temporal.server.chasm.lib.blockdevice.proto.v1\"\xbd\x01\n" +
+	"Etemporal/server/chasm/lib/blockdevice/proto/v1/request_response.proto\x12.temporal.server.chasm.lib.blockdevice.proto.v1\x1a6temporal/api/workflowservice/v1/request_response.proto\"\x99\x01\n" +
 	"\x13CreateVolumeRequest\x12!\n" +
-	"\fnamespace_id\x18\x01 \x01(\tR\vnamespaceId\x12\x1b\n" +
-	"\tvolume_id\x18\x02 \x01(\tR\bvolumeId\x12\x1d\n" +
-	"\n" +
-	"size_bytes\x18\x03 \x01(\x04R\tsizeBytes\x12(\n" +
-	"\x10block_size_bytes\x18\x04 \x01(\rR\x0eblockSizeBytes\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"J\n" +
-	"\x14CreateVolumeResponse\x12\x1b\n" +
-	"\tvolume_id\x18\x01 \x01(\tR\bvolumeId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\tR\x05runIdBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
+	"\fnamespace_id\x18\x01 \x01(\tR\vnamespaceId\x12_\n" +
+	"\x10frontend_request\x18\x02 \x01(\v24.temporal.api.workflowservice.v1.CreateVolumeRequestR\x0ffrontendRequest\"z\n" +
+	"\x14CreateVolumeResponse\x12b\n" +
+	"\x11frontend_response\x18\x01 \x01(\v25.temporal.api.workflowservice.v1.CreateVolumeResponseR\x10frontendResponseBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
 
 var (
 	file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescOnce sync.Once
@@ -181,15 +144,19 @@ func file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_
 
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_goTypes = []any{
-	(*CreateVolumeRequest)(nil),  // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest
-	(*CreateVolumeResponse)(nil), // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
+	(*CreateVolumeRequest)(nil),     // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest
+	(*CreateVolumeResponse)(nil),    // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
+	(*v1.CreateVolumeRequest)(nil),  // 2: temporal.api.workflowservice.v1.CreateVolumeRequest
+	(*v1.CreateVolumeResponse)(nil), // 3: temporal.api.workflowservice.v1.CreateVolumeResponse
 }
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest.frontend_request:type_name -> temporal.api.workflowservice.v1.CreateVolumeRequest
+	3, // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse.frontend_response:type_name -> temporal.api.workflowservice.v1.CreateVolumeResponse
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_init() }

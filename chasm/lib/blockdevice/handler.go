@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/server/chasm"
 	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
 )
@@ -24,13 +25,17 @@ func (h *handler) CreateVolume(
 	if req.GetNamespaceId() == "" {
 		return nil, serviceerror.NewInvalidArgument("namespace_id is required")
 	}
-	if req.GetVolumeId() == "" {
+	frontendReq := req.GetFrontendRequest()
+	if frontendReq == nil {
+		return nil, serviceerror.NewInvalidArgument("frontend_request is required")
+	}
+	if frontendReq.GetVolumeId() == "" {
 		return nil, serviceerror.NewInvalidArgument("volume_id is required")
 	}
-	if req.GetSizeBytes() == 0 {
+	if frontendReq.GetSizeBytes() <= 0 {
 		return nil, serviceerror.NewInvalidArgument("size_bytes must be > 0")
 	}
-	if req.GetBlockSizeBytes() != 0 && req.GetBlockSizeBytes() != defaultBlockSizeBytes {
+	if frontendReq.GetBlockSizeBytes() != 0 && frontendReq.GetBlockSizeBytes() != int32(defaultBlockSizeBytes) {
 		return nil, serviceerror.NewInvalidArgumentf("block_size_bytes must be 0 or %d", defaultBlockSizeBytes)
 	}
 
@@ -38,10 +43,10 @@ func (h *handler) CreateVolume(
 		ctx,
 		chasm.ExecutionKey{
 			NamespaceID: req.GetNamespaceId(),
-			BusinessID:  req.GetVolumeId(),
+			BusinessID:  frontendReq.GetVolumeId(),
 		},
 		func(mutableCtx chasm.MutableContext, request *blockdevicepb.CreateVolumeRequest) (*Volume, error) {
-			volume, err := NewVolume(mutableCtx, request)
+			volume, err := NewVolume(mutableCtx, request.GetFrontendRequest())
 			if err != nil {
 				return nil, err
 			}
@@ -51,7 +56,7 @@ func (h *handler) CreateVolume(
 			return volume, nil
 		},
 		req,
-		chasm.WithRequestID(req.GetRequestId()),
+		chasm.WithRequestID(frontendReq.GetRequestId()),
 		chasm.WithBusinessIDPolicy(
 			chasm.BusinessIDReusePolicyRejectDuplicate,
 			chasm.BusinessIDConflictPolicyFail,
@@ -60,12 +65,14 @@ func (h *handler) CreateVolume(
 	if err != nil {
 		var alreadyStartedErr *chasm.ExecutionAlreadyStartedError
 		if errors.As(err, &alreadyStartedErr) {
-			return nil, serviceerror.NewAlreadyExistsf("volume %q already exists", req.GetVolumeId())
+			return nil, serviceerror.NewAlreadyExistsf("volume %q already exists", frontendReq.GetVolumeId())
 		}
 		return nil, err
 	}
 	return &blockdevicepb.CreateVolumeResponse{
-		VolumeId: req.GetVolumeId(),
-		RunId:    result.ExecutionKey.RunID,
+		FrontendResponse: &workflowservice.CreateVolumeResponse{
+			VolumeId: frontendReq.GetVolumeId(),
+			RunId:    result.ExecutionKey.RunID,
+		},
 	}, nil
 }

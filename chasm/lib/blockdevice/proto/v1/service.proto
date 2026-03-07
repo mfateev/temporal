@@ -9,6 +9,6 @@ import "temporal/server/api/routing/v1/extension.proto";
 
 service BlockDeviceService {
     rpc CreateVolume(CreateVolumeRequest) returns (CreateVolumeResponse) {
-        option (temporal.server.api.routing.v1.routing).business_id = "volume_id";
+        option (temporal.server.api.routing.v1.routing).business_id = "frontend_request.volume_id";
     }
 }

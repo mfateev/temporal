@@ -4,15 +4,14 @@ package temporal.server.chasm.lib.blockdevice.proto.v1;
 
 option go_package = "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepb";
 
+import "temporal/api/workflowservice/v1/request_response.proto";
+
 message CreateVolumeRequest {
     string namespace_id = 1;
-    string volume_id = 2;
-    uint64 size_bytes = 3;
-    uint32 block_size_bytes = 4;
-    string request_id = 5;
+
+    temporal.api.workflowservice.v1.CreateVolumeRequest frontend_request = 2;
 }
 
 message CreateVolumeResponse {
-    string volume_id = 1;
-    string run_id = 2;
+    temporal.api.workflowservice.v1.CreateVolumeResponse frontend_response = 1;
 }

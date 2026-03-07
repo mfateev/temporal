@@ -71,6 +71,21 @@ func (c *retryableClient) CreateSchedule(
 	return resp, err
 }
 
+func (c *retryableClient) CreateVolume(
+	ctx context.Context,
+	request *workflowservice.CreateVolumeRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.CreateVolumeResponse, error) {
+	var resp *workflowservice.CreateVolumeResponse
+	op := func(ctx context.Context) error {
+		var err error
+		resp, err = c.client.CreateVolume(ctx, request, opts...)
+		return err
+	}
+	err := backoff.ThrottleRetryContext(ctx, op, c.policy, c.isRetryable)
+	return resp, err
+}
+
 func (c *retryableClient) CreateWorkflowRule(
 	ctx context.Context,
 	request *workflowservice.CreateWorkflowRuleRequest,

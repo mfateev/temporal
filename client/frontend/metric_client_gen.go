@@ -65,6 +65,20 @@ func (c *metricClient) CreateSchedule(
 	return c.client.CreateSchedule(ctx, request, opts...)
 }
 
+func (c *metricClient) CreateVolume(
+	ctx context.Context,
+	request *workflowservice.CreateVolumeRequest,
+	opts ...grpc.CallOption,
+) (_ *workflowservice.CreateVolumeResponse, retError error) {
+
+	metricsHandler, startTime := c.startMetricsRecording(ctx, "FrontendClientCreateVolume")
+	defer func() {
+		c.finishMetricsRecording(metricsHandler, startTime, retError)
+	}()
+
+	return c.client.CreateVolume(ctx, request, opts...)
+}
+
 func (c *metricClient) CreateWorkflowRule(
 	ctx context.Context,
 	request *workflowservice.CreateWorkflowRuleRequest,

@@ -1,6 +1,7 @@
 package blockdevice
 
 import (
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/server/chasm"
 	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
 )
@@ -52,16 +53,16 @@ func (v *Volume) SetStateMachineState(state blockdevicepb.VolumeStatus) {
 
 func NewVolume(
 	_ chasm.MutableContext,
-	req *blockdevicepb.CreateVolumeRequest,
+	req *workflowservice.CreateVolumeRequest,
 ) (*Volume, error) {
-	blockSize := req.GetBlockSizeBytes()
+	blockSize := uint32(req.GetBlockSizeBytes())
 	if blockSize == 0 {
 		blockSize = defaultBlockSizeBytes
 	}
 	return &Volume{
 		VolumeState: &blockdevicepb.VolumeState{
 			BlockSizeBytes: blockSize,
-			SizeBytes:      req.GetSizeBytes(),
+			SizeBytes:      uint64(req.GetSizeBytes()),
 		},
 	}, nil
 }

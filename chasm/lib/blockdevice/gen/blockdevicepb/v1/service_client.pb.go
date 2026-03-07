@@ -80,7 +80,7 @@ func (c *BlockDeviceServiceLayeredClient) callCreateVolumeNoRetry(
 		}
 		metrics.ClientLatency.With(metricsHandler).Record(time.Since(startTime))
 	}()
-	shardID := common.WorkflowIDToHistoryShard(request.GetNamespaceId(), request.GetVolumeId(), c.numShards)
+	shardID := common.WorkflowIDToHistoryShard(request.GetNamespaceId(), request.GetFrontendRequest().GetVolumeId(), c.numShards)
 	op := func(ctx context.Context, client BlockDeviceServiceClient) error {
 		var err error
 		ctx, cancel := context.WithTimeout(ctx, history.DefaultTimeout)

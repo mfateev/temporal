@@ -49,6 +49,16 @@ func (c *clientImpl) CreateSchedule(
 	return c.client.CreateSchedule(ctx, request, opts...)
 }
 
+func (c *clientImpl) CreateVolume(
+	ctx context.Context,
+	request *workflowservice.CreateVolumeRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.CreateVolumeResponse, error) {
+	ctx, cancel := c.createContext(ctx)
+	defer cancel()
+	return c.client.CreateVolume(ctx, request, opts...)
+}
+
 func (c *clientImpl) CreateWorkflowRule(
 	ctx context.Context,
 	request *workflowservice.CreateWorkflowRuleRequest,

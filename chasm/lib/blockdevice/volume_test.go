@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/server/chasm"
 	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
 )
@@ -19,7 +20,7 @@ func TestNewVolume(t *testing.T) {
 	}
 
 	t.Run("creates volume with specified block size", func(t *testing.T) {
-		req := &blockdevicepb.CreateVolumeRequest{
+		req := &workflowservice.CreateVolumeRequest{
 			VolumeId:       "test-volume",
 			SizeBytes:      1 << 30, // 1 GiB
 			BlockSizeBytes: 8192,
@@ -32,7 +33,7 @@ func TestNewVolume(t *testing.T) {
 	})
 
 	t.Run("defaults block size to 4096", func(t *testing.T) {
-		req := &blockdevicepb.CreateVolumeRequest{
+		req := &workflowservice.CreateVolumeRequest{
 			VolumeId:  "test-volume",
 			SizeBytes: 1 << 20,
 		}

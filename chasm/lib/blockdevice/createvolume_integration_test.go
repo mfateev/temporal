@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/workflowservice/v1"
-	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
 	"go.temporal.io/server/common"
 	"go.temporal.io/server/common/config"
 	"go.temporal.io/server/common/log"
@@ -61,42 +60,24 @@ func TestCreateVolumeIntegration(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	describeResp, err := workflowClient.DescribeNamespace(ctx, &workflowservice.DescribeNamespaceRequest{
-		Namespace: namespace,
-	})
-	require.NoError(t, err)
-	namespaceID := describeResp.GetNamespaceInfo().GetId()
-	require.NotEmpty(t, namespaceID)
-
-	historyConn, err := grpc.NewClient(
-		fmt.Sprintf("127.0.0.1:%d", cfg.Services["history"].RPC.GRPCPort),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, historyConn.Close())
-	})
-
-	client := blockdevicepb.NewBlockDeviceServiceClient(historyConn)
-
 	volumeID := "volume-" + common.GenerateRandomString(8)
-	createReq := &blockdevicepb.CreateVolumeRequest{
-		NamespaceId: namespaceID,
-		VolumeId:    volumeID,
-		SizeBytes:   1 << 30,
-		RequestId:   "req-" + common.GenerateRandomString(8),
+	createReq := &workflowservice.CreateVolumeRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		SizeBytes: 1 << 30,
+		RequestId: "req-" + common.GenerateRandomString(8),
 	}
 
-	createResp, err := client.CreateVolume(ctx, createReq)
+	createResp, err := workflowClient.CreateVolume(ctx, createReq)
 	require.NoError(t, err)
 	require.Equal(t, volumeID, createResp.GetVolumeId())
 	require.NotEmpty(t, createResp.GetRunId())
 
-	_, err = client.CreateVolume(ctx, &blockdevicepb.CreateVolumeRequest{
-		NamespaceId: namespaceID,
-		VolumeId:    volumeID,
-		SizeBytes:   1 << 30,
-		RequestId:   "req-" + common.GenerateRandomString(8),
+	_, err = workflowClient.CreateVolume(ctx, &workflowservice.CreateVolumeRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		SizeBytes: 1 << 30,
+		RequestId: "req-" + common.GenerateRandomString(8),
 	})
 	require.Error(t, err)
 	require.Equal(t, codes.AlreadyExists, status.Code(err))

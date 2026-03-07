@@ -26,9 +26,9 @@ var File_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto protorefle
 
 const file_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto_rawDesc = "" +
 	"\n" +
-	"<temporal/server/chasm/lib/blockdevice/proto/v1/service.proto\x12.temporal.server.chasm.lib.blockdevice.proto.v1\x1aEtemporal/server/chasm/lib/blockdevice/proto/v1/request_response.proto\x1a.temporal/server/api/routing/v1/extension.proto2\xc1\x01\n" +
-	"\x12BlockDeviceService\x12\xaa\x01\n" +
-	"\fCreateVolume\x12C.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest\x1aD.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse\"\x0f\x92\xc4\x03\v\x1a\tvolume_idBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
+	"<temporal/server/chasm/lib/blockdevice/proto/v1/service.proto\x12.temporal.server.chasm.lib.blockdevice.proto.v1\x1aEtemporal/server/chasm/lib/blockdevice/proto/v1/request_response.proto\x1a.temporal/server/api/routing/v1/extension.proto2\xd2\x01\n" +
+	"\x12BlockDeviceService\x12\xbb\x01\n" +
+	"\fCreateVolume\x12C.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest\x1aD.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse\" \x92\xc4\x03\x1c\x1a\x1afrontend_request.volume_idBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
 
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto_goTypes = []any{
 	(*CreateVolumeRequest)(nil),  // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest
