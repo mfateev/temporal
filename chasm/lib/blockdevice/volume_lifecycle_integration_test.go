@@ -42,7 +42,7 @@ func TestVolumeLifecycleIntegration(t *testing.T) {
 		require.NoError(t, server.Stop())
 	})
 
-	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 
 	frontendConn, err := grpc.NewClient(
@@ -75,6 +75,11 @@ func TestVolumeLifecycleIntegration(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, volumeID, createResp.GetVolumeId())
 	require.NotEmpty(t, createResp.GetRunId())
+
+	retryCreateResp, err := workflowClient.CreateVolume(ctx, createReq)
+	require.NoError(t, err)
+	require.Equal(t, createResp.GetVolumeId(), retryCreateResp.GetVolumeId())
+	require.Equal(t, createResp.GetRunId(), retryCreateResp.GetRunId())
 
 	openResp, err := workflowClient.OpenVolume(ctx, &workflowservice.OpenVolumeRequest{
 		Namespace: namespace,
@@ -134,6 +139,15 @@ func TestVolumeLifecycleIntegration(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 
+	_, err = workflowClient.ReadBlocks(ctx, &workflowservice.ReadBlocksRequest{
+		Namespace:  namespace,
+		VolumeId:   volumeID,
+		StartLba:   0,
+		BlockCount: 513,
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
 	_, err = workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
 		Namespace: namespace,
 		VolumeId:  volumeID,
@@ -146,6 +160,90 @@ func TestVolumeLifecycleIntegration(t *testing.T) {
 	})
 	require.Error(t, err)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		Writes: []*workflowservice.BlockWrite{
+			{
+				Lba:  0,
+				Data: make([]byte, testBlockSizeBytes-1),
+			},
+		},
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	tooManyWrites := make([]*workflowservice.BlockWrite, 513)
+	for i := range tooManyWrites {
+		tooManyWrites[i] = &workflowservice.BlockWrite{
+			Lba:  uint64(i),
+			Data: firstBlock,
+		}
+	}
+	_, err = workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		Writes:    tooManyWrites,
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		Writes: []*workflowservice.BlockWrite{
+			{
+				Lba:  10,
+				Data: firstBlock,
+			},
+			{
+				Lba:  maxLBA + 1,
+				Data: secondBlock,
+			},
+		},
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	atomicityReadResp, err := workflowClient.ReadBlocks(ctx, &workflowservice.ReadBlocksRequest{
+		Namespace:  namespace,
+		VolumeId:   volumeID,
+		StartLba:   10,
+		BlockCount: 1,
+	})
+	require.NoError(t, err)
+	require.Equal(t, zeroBlock, atomicityReadResp.GetData())
+
+	missingVolumeID := "missing-" + common.GenerateRandomString(8)
+	_, err = workflowClient.OpenVolume(ctx, &workflowservice.OpenVolumeRequest{
+		Namespace: namespace,
+		VolumeId:  missingVolumeID,
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.NotFound, status.Code(err))
+
+	_, err = workflowClient.ReadBlocks(ctx, &workflowservice.ReadBlocksRequest{
+		Namespace:  namespace,
+		VolumeId:   missingVolumeID,
+		StartLba:   0,
+		BlockCount: 1,
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.NotFound, status.Code(err))
+
+	_, err = workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
+		Namespace: namespace,
+		VolumeId:  missingVolumeID,
+		Writes: []*workflowservice.BlockWrite{
+			{
+				Lba:  0,
+				Data: firstBlock,
+			},
+		},
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.NotFound, status.Code(err))
 
 	_, err = workflowClient.CreateVolume(ctx, &workflowservice.CreateVolumeRequest{
 		Namespace: namespace,

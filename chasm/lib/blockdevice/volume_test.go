@@ -52,6 +52,15 @@ func TestNewVolume(t *testing.T) {
 		_, err := NewVolume(ctx, req)
 		require.Error(t, err)
 	})
+
+	t.Run("rejects non-aligned size", func(t *testing.T) {
+		req := &workflowservice.CreateVolumeRequest{
+			VolumeId:  "test-volume",
+			SizeBytes: defaultBlockSizeBytes + 1,
+		}
+		_, err := NewVolume(ctx, req)
+		require.Error(t, err)
+	})
 }
 
 func TestVolumeLifecycleState(t *testing.T) {
@@ -149,6 +158,32 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 		require.Equal(t, append(firstBlock, secondBlock...), got)
 	})
 
+	t.Run("latest overwrite wins", func(t *testing.T) {
+		earlier := bytes.Repeat([]byte{0x41}, defaultBlockSizeBytes)
+		latest := bytes.Repeat([]byte{0x42}, defaultBlockSizeBytes)
+		volume.WriteBlock(ctx, 1, earlier)
+		volume.WriteBlock(ctx, 1, latest)
+
+		got := volume.ReadBlocks(readCtx, 1, 1)
+		require.Equal(t, latest, got)
+	})
+
+	t.Run("sparse reads zero-fill unwritten blocks", func(t *testing.T) {
+		sparseVolume, err := NewVolume(ctx, &workflowservice.CreateVolumeRequest{
+			VolumeId:       "vol-sparse",
+			SizeBytes:      4 * defaultBlockSizeBytes,
+			BlockSizeBytes: defaultBlockSizeBytes,
+		})
+		require.NoError(t, err)
+
+		written := bytes.Repeat([]byte{0x53}, defaultBlockSizeBytes)
+		zeroBlock := make([]byte, defaultBlockSizeBytes)
+		sparseVolume.WriteBlock(ctx, 2, written)
+
+		got := sparseVolume.ReadBlocks(readCtx, 1, 2)
+		require.Equal(t, append(zeroBlock, written...), got)
+	})
+
 	t.Run("write clones input bytes", func(t *testing.T) {
 		input := bytes.Repeat([]byte{0x33}, defaultBlockSizeBytes)
 		volume.WriteBlock(ctx, 3, input)
@@ -156,5 +191,32 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 
 		got := volume.ReadBlocks(readCtx, 3, 1)
 		require.Equal(t, byte(0x33), got[0])
+	})
+}
+
+func TestVolumeMaxLBA(t *testing.T) {
+	t.Run("exact size volume has inclusive max lba", func(t *testing.T) {
+		volume := &Volume{
+			VolumeState: &blockdevicepb.VolumeState{
+				BlockSizeBytes: defaultBlockSizeBytes,
+				SizeBytes:      4 * defaultBlockSizeBytes,
+			},
+		}
+
+		maxLBA, ok := volume.maxLBA()
+		require.True(t, ok)
+		require.Equal(t, uint64(3), maxLBA)
+	})
+
+	t.Run("zero sized volume has no addressable lba", func(t *testing.T) {
+		volume := &Volume{
+			VolumeState: &blockdevicepb.VolumeState{
+				BlockSizeBytes: defaultBlockSizeBytes,
+				SizeBytes:      0,
+			},
+		}
+
+		_, ok := volume.maxLBA()
+		require.False(t, ok)
 	})
 }

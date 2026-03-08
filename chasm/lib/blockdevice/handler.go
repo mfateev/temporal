@@ -10,7 +10,7 @@ import (
 	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
 )
 
-const maxBlocksPerRequest = 1024
+const maxBlocksPerRequest = 512
 
 type handler struct {
 	blockdevicepb.UnimplementedBlockDeviceServiceServer
@@ -196,10 +196,14 @@ func validateCreateVolumeRequest(
 	if frontendReq.GetVolumeId() == "" {
 		return nil, serviceerror.NewInvalidArgument("volume_id is required")
 	}
-	if frontendReq.GetSizeBytes() <= 0 {
-		return nil, serviceerror.NewInvalidArgument("size_bytes must be > 0")
+	if frontendReq.GetRequestId() == "" {
+		return nil, serviceerror.NewInvalidArgument("request_id is required")
 	}
-	if _, err := resolveBlockSizeBytes(frontendReq.GetBlockSizeBytes()); err != nil {
+	blockSizeBytes, err := resolveBlockSizeBytes(frontendReq.GetBlockSizeBytes())
+	if err != nil {
+		return nil, serviceerror.NewInvalidArgument(err.Error())
+	}
+	if err := validateVolumeGeometry(frontendReq.GetSizeBytes(), blockSizeBytes); err != nil {
 		return nil, serviceerror.NewInvalidArgument(err.Error())
 	}
 	return frontendReq, nil

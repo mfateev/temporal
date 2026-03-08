@@ -1,6 +1,9 @@
 package blockdevice
 
 import (
+	"errors"
+	"fmt"
+
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/server/chasm"
 	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
@@ -18,14 +21,10 @@ var _ chasm.RootComponent = (*Volume)(nil)
 var _ chasm.StateMachine[blockdevicepb.VolumeStatus] = (*Volume)(nil)
 
 func (v *Volume) LifecycleState(_ chasm.Context) chasm.LifecycleState {
-	switch v.Status {
-	case blockdevicepb.VOLUME_STATUS_ACTIVE:
-		return chasm.LifecycleStateRunning
-	case blockdevicepb.VOLUME_STATUS_TERMINATED:
+	if v.Status == blockdevicepb.VOLUME_STATUS_TERMINATED {
 		return chasm.LifecycleStateFailed
-	default:
-		return chasm.LifecycleStateRunning
 	}
+	return chasm.LifecycleStateRunning
 }
 
 func (v *Volume) Terminate(
@@ -60,6 +59,9 @@ func NewVolume(
 	if err != nil {
 		return nil, err
 	}
+	if err := validateVolumeGeometry(req.GetSizeBytes(), blockSize); err != nil {
+		return nil, err
+	}
 	return &Volume{
 		VolumeState: &blockdevicepb.VolumeState{
 			BlockSizeBytes: blockSize,
@@ -67,6 +69,19 @@ func NewVolume(
 		},
 		Blocks: make(chasm.Map[uint64, *Block]),
 	}, nil
+}
+
+func validateVolumeGeometry(sizeBytes int64, blockSizeBytes uint32) error {
+	if sizeBytes <= 0 {
+		return errors.New("size_bytes must be > 0")
+	}
+	if blockSizeBytes == 0 {
+		return errors.New("block_size_bytes must be > 0")
+	}
+	if sizeBytes%int64(blockSizeBytes) != 0 {
+		return fmt.Errorf("size_bytes must be a multiple of block_size_bytes (%d)", blockSizeBytes)
+	}
+	return nil
 }
 
 func (v *Volume) maxLBA() (uint64, bool) {
