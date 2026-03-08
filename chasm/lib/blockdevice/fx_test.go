@@ -24,4 +24,7 @@ func TestFrontendModuleRegistersVolumeComponent(t *testing.T) {
 
 	_, ok := registry.ComponentIDByFqn(chasm.FullyQualifiedName(libraryName, componentName))
 	require.True(t, ok, "blockdevice frontend module must register volume component for ComponentRef serialization")
+
+	_, ok = registry.ComponentIDByFqn(chasm.FullyQualifiedName(libraryName, blockComponentName))
+	require.True(t, ok, "blockdevice frontend module must register block component for ComponentRef serialization")
 }

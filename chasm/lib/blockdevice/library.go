@@ -7,8 +7,9 @@ import (
 )
 
 const (
-	libraryName   = "blockdevice"
-	componentName = "volume"
+	libraryName        = "blockdevice"
+	componentName      = "volume"
+	blockComponentName = "block"
 )
 
 type componentOnlyLibrary struct {
@@ -24,6 +25,7 @@ func (l *componentOnlyLibrary) Name() string { return libraryName }
 func (l *componentOnlyLibrary) Components() []*chasm.RegistrableComponent {
 	return []*chasm.RegistrableComponent{
 		chasm.NewRegistrableComponent[*Volume](componentName),
+		chasm.NewRegistrableComponent[*Block](blockComponentName),
 	}
 }
 

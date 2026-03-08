@@ -10,6 +10,8 @@ import (
 	blockdevicepb "go.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb/v1"
 )
 
+const maxBlocksPerRequest = 1024
+
 type handler struct {
 	blockdevicepb.UnimplementedBlockDeviceServiceServer
 }
@@ -22,21 +24,9 @@ func (h *handler) CreateVolume(
 	ctx context.Context,
 	req *blockdevicepb.CreateVolumeRequest,
 ) (*blockdevicepb.CreateVolumeResponse, error) {
-	if req.GetNamespaceId() == "" {
-		return nil, serviceerror.NewInvalidArgument("namespace_id is required")
-	}
-	frontendReq := req.GetFrontendRequest()
-	if frontendReq == nil {
-		return nil, serviceerror.NewInvalidArgument("frontend_request is required")
-	}
-	if frontendReq.GetVolumeId() == "" {
-		return nil, serviceerror.NewInvalidArgument("volume_id is required")
-	}
-	if frontendReq.GetSizeBytes() <= 0 {
-		return nil, serviceerror.NewInvalidArgument("size_bytes must be > 0")
-	}
-	if _, err := resolveBlockSizeBytes(frontendReq.GetBlockSizeBytes()); err != nil {
-		return nil, serviceerror.NewInvalidArgument(err.Error())
+	frontendReq, err := validateCreateVolumeRequest(req)
+	if err != nil {
+		return nil, err
 	}
 
 	result, err := chasm.StartExecution(
@@ -75,4 +65,276 @@ func (h *handler) CreateVolume(
 			RunId:    result.ExecutionKey.RunID,
 		},
 	}, nil
+}
+
+func (h *handler) OpenVolume(
+	ctx context.Context,
+	req *blockdevicepb.OpenVolumeRequest,
+) (*blockdevicepb.OpenVolumeResponse, error) {
+	frontendReq, err := validateOpenVolumeRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := chasm.ReadComponent(
+		ctx,
+		newVolumeRef(req.GetNamespaceId(), frontendReq.GetVolumeId()),
+		func(volume *Volume, _ chasm.Context, _ *blockdevicepb.OpenVolumeRequest) (*blockdevicepb.OpenVolumeResponse, error) {
+			// OpenVolume is metadata-only and intentionally does not require an active volume.
+			return &blockdevicepb.OpenVolumeResponse{
+				FrontendResponse: &workflowservice.OpenVolumeResponse{
+					VolumeId: frontendReq.GetVolumeId(),
+					// Public API uses signed integer fields; validated volume constraints keep these casts in range.
+					SizeBytes:      int64(volume.GetSizeBytes()),
+					BlockSizeBytes: int32(volume.GetBlockSizeBytes()),
+				},
+			}, nil
+		},
+		req,
+	)
+	if err != nil {
+		return nil, mapVolumeNotFoundError(err, frontendReq.GetVolumeId())
+	}
+	return resp, nil
+}
+
+func (h *handler) ReadBlocks(
+	ctx context.Context,
+	req *blockdevicepb.ReadBlocksRequest,
+) (*blockdevicepb.ReadBlocksResponse, error) {
+	frontendReq, err := validateReadBlocksRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := chasm.ReadComponent(
+		ctx,
+		newVolumeRef(req.GetNamespaceId(), frontendReq.GetVolumeId()),
+		func(volume *Volume, readCtx chasm.Context, _ *blockdevicepb.ReadBlocksRequest) (*blockdevicepb.ReadBlocksResponse, error) {
+			if err := validateVolumeActive(volume); err != nil {
+				return nil, err
+			}
+			if err := validateReadBlockRange(frontendReq, volume); err != nil {
+				return nil, err
+			}
+			return &blockdevicepb.ReadBlocksResponse{
+				FrontendResponse: &workflowservice.ReadBlocksResponse{
+					Data: volume.ReadBlocks(readCtx, frontendReq.GetStartLba(), frontendReq.GetBlockCount()),
+				},
+			}, nil
+		},
+		req,
+	)
+	if err != nil {
+		return nil, mapVolumeNotFoundError(err, frontendReq.GetVolumeId())
+	}
+	return resp, nil
+}
+
+func (h *handler) WriteBatch(
+	ctx context.Context,
+	req *blockdevicepb.WriteBatchRequest,
+) (*blockdevicepb.WriteBatchResponse, error) {
+	frontendReq, err := validateWriteBatchRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, _, err := chasm.UpdateComponent(
+		ctx,
+		newVolumeRef(req.GetNamespaceId(), frontendReq.GetVolumeId()),
+		func(volume *Volume, updateCtx chasm.MutableContext, _ *blockdevicepb.WriteBatchRequest) (*blockdevicepb.WriteBatchResponse, error) {
+			if err := validateVolumeActive(volume); err != nil {
+				return nil, err
+			}
+			if err := validateBlockWrites(frontendReq, volume); err != nil {
+				return nil, err
+			}
+
+			for _, write := range frontendReq.GetWrites() {
+				volume.WriteBlock(updateCtx, write.GetLba(), write.GetData())
+			}
+
+			return &blockdevicepb.WriteBatchResponse{
+				FrontendResponse: &workflowservice.WriteBatchResponse{
+					WritesApplied: uint32(len(frontendReq.GetWrites())),
+				},
+			}, nil
+		},
+		req,
+	)
+	if err != nil {
+		return nil, mapVolumeNotFoundError(err, frontendReq.GetVolumeId())
+	}
+	return resp, nil
+}
+
+func newVolumeRef(namespaceID, volumeID string) chasm.ComponentRef {
+	return chasm.NewComponentRef[*Volume](chasm.ExecutionKey{
+		NamespaceID: namespaceID,
+		BusinessID:  volumeID,
+	})
+}
+
+func validateNamespaceID(namespaceID string) error {
+	if namespaceID == "" {
+		return serviceerror.NewInvalidArgument("namespace_id is required")
+	}
+	return nil
+}
+
+func validateCreateVolumeRequest(
+	req *blockdevicepb.CreateVolumeRequest,
+) (*workflowservice.CreateVolumeRequest, error) {
+	if err := validateNamespaceID(req.GetNamespaceId()); err != nil {
+		return nil, err
+	}
+	frontendReq := req.GetFrontendRequest()
+	if frontendReq == nil {
+		return nil, serviceerror.NewInvalidArgument("frontend_request is required")
+	}
+	if frontendReq.GetVolumeId() == "" {
+		return nil, serviceerror.NewInvalidArgument("volume_id is required")
+	}
+	if frontendReq.GetSizeBytes() <= 0 {
+		return nil, serviceerror.NewInvalidArgument("size_bytes must be > 0")
+	}
+	if _, err := resolveBlockSizeBytes(frontendReq.GetBlockSizeBytes()); err != nil {
+		return nil, serviceerror.NewInvalidArgument(err.Error())
+	}
+	return frontendReq, nil
+}
+
+func validateOpenVolumeRequest(
+	req *blockdevicepb.OpenVolumeRequest,
+) (*workflowservice.OpenVolumeRequest, error) {
+	if err := validateNamespaceID(req.GetNamespaceId()); err != nil {
+		return nil, err
+	}
+	frontendReq := req.GetFrontendRequest()
+	if frontendReq == nil {
+		return nil, serviceerror.NewInvalidArgument("frontend_request is required")
+	}
+	if frontendReq.GetVolumeId() == "" {
+		return nil, serviceerror.NewInvalidArgument("volume_id is required")
+	}
+	return frontendReq, nil
+}
+
+func validateReadBlocksRequest(
+	req *blockdevicepb.ReadBlocksRequest,
+) (*workflowservice.ReadBlocksRequest, error) {
+	if err := validateNamespaceID(req.GetNamespaceId()); err != nil {
+		return nil, err
+	}
+	frontendReq := req.GetFrontendRequest()
+	if frontendReq == nil {
+		return nil, serviceerror.NewInvalidArgument("frontend_request is required")
+	}
+	if frontendReq.GetVolumeId() == "" {
+		return nil, serviceerror.NewInvalidArgument("volume_id is required")
+	}
+	blockCount := frontendReq.GetBlockCount()
+	if blockCount == 0 {
+		return nil, serviceerror.NewInvalidArgument("block_count must be > 0")
+	}
+	if blockCount > maxBlocksPerRequest {
+		return nil, serviceerror.NewInvalidArgumentf("block_count exceeds limit of %d", maxBlocksPerRequest)
+	}
+	if _, overflow := rangeEnd(frontendReq.GetStartLba(), blockCount); overflow {
+		return nil, serviceerror.NewInvalidArgument("read block range overflows")
+	}
+	return frontendReq, nil
+}
+
+func validateWriteBatchRequest(
+	req *blockdevicepb.WriteBatchRequest,
+) (*workflowservice.WriteBatchRequest, error) {
+	if err := validateNamespaceID(req.GetNamespaceId()); err != nil {
+		return nil, err
+	}
+	frontendReq := req.GetFrontendRequest()
+	if frontendReq == nil {
+		return nil, serviceerror.NewInvalidArgument("frontend_request is required")
+	}
+	if frontendReq.GetVolumeId() == "" {
+		return nil, serviceerror.NewInvalidArgument("volume_id is required")
+	}
+
+	writes := frontendReq.GetWrites()
+	if len(writes) == 0 {
+		return nil, serviceerror.NewInvalidArgument("writes must be non-empty")
+	}
+	if len(writes) > maxBlocksPerRequest {
+		return nil, serviceerror.NewInvalidArgumentf("writes exceeds limit of %d", maxBlocksPerRequest)
+	}
+	return frontendReq, nil
+}
+
+func validateVolumeActive(volume *Volume) error {
+	if volume.GetStatus() != blockdevicepb.VOLUME_STATUS_ACTIVE {
+		return serviceerror.NewInvalidArgument("volume is not active")
+	}
+	return nil
+}
+
+func validateReadBlockRange(
+	req *workflowservice.ReadBlocksRequest,
+	volume *Volume,
+) error {
+	maxLBA, ok := volume.maxLBA()
+	if !ok {
+		return serviceerror.NewInvalidArgument("volume has no addressable blocks")
+	}
+
+	startLBA := req.GetStartLba()
+	endLBA, overflow := rangeEnd(startLBA, req.GetBlockCount())
+	if overflow {
+		return serviceerror.NewInvalidArgument("read block range overflows")
+	}
+	if startLBA > maxLBA || endLBA > maxLBA {
+		return serviceerror.NewInvalidArgumentf("read block range [%d,%d] exceeds max lba %d", startLBA, endLBA, maxLBA)
+	}
+	return nil
+}
+
+func validateBlockWrites(
+	req *workflowservice.WriteBatchRequest,
+	volume *Volume,
+) error {
+	maxLBA, ok := volume.maxLBA()
+	if !ok {
+		return serviceerror.NewInvalidArgument("volume has no addressable blocks")
+	}
+
+	blockSize := int(volume.GetBlockSizeBytes())
+	for i, write := range req.GetWrites() {
+		if write.GetLba() > maxLBA {
+			return serviceerror.NewInvalidArgumentf("writes[%d].lba %d exceeds max lba %d", i, write.GetLba(), maxLBA)
+		}
+		if len(write.GetData()) != blockSize {
+			return serviceerror.NewInvalidArgumentf("writes[%d].data must be %d bytes", i, blockSize)
+		}
+	}
+	return nil
+}
+
+func rangeEnd(startLBA uint64, blockCount uint32) (uint64, bool) {
+	if blockCount == 0 {
+		// Defensive guard: callers validate blockCount > 0 before invoking rangeEnd.
+		return 0, true
+	}
+	endLBA := startLBA + uint64(blockCount) - 1
+	if endLBA < startLBA {
+		return 0, true
+	}
+	return endLBA, false
+}
+
+func mapVolumeNotFoundError(err error, volumeID string) error {
+	var notFoundErr *serviceerror.NotFound
+	if errors.As(err, &notFoundErr) {
+		return serviceerror.NewNotFoundf("volume %q not found", volumeID)
+	}
+	return err
 }

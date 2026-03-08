@@ -78,3 +78,225 @@ func (this *CreateVolumeResponse) Equal(that interface{}) bool {
 
 	return proto.Equal(this, that1)
 }
+
+// Marshal an object of type OpenVolumeRequest to the protobuf v3 wire format
+func (val *OpenVolumeRequest) Marshal() ([]byte, error) {
+	return proto.Marshal(val)
+}
+
+// Unmarshal an object of type OpenVolumeRequest from the protobuf v3 wire format
+func (val *OpenVolumeRequest) Unmarshal(buf []byte) error {
+	return proto.Unmarshal(buf, val)
+}
+
+// Size returns the size of the object, in bytes, once serialized
+func (val *OpenVolumeRequest) Size() int {
+	return proto.Size(val)
+}
+
+// Equal returns whether two OpenVolumeRequest values are equivalent by recursively
+// comparing the message's fields.
+// For more information see the documentation for
+// https://pkg.go.dev/google.golang.org/protobuf/proto#Equal
+func (this *OpenVolumeRequest) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	var that1 *OpenVolumeRequest
+	switch t := that.(type) {
+	case *OpenVolumeRequest:
+		that1 = t
+	case OpenVolumeRequest:
+		that1 = &t
+	default:
+		return false
+	}
+
+	return proto.Equal(this, that1)
+}
+
+// Marshal an object of type OpenVolumeResponse to the protobuf v3 wire format
+func (val *OpenVolumeResponse) Marshal() ([]byte, error) {
+	return proto.Marshal(val)
+}
+
+// Unmarshal an object of type OpenVolumeResponse from the protobuf v3 wire format
+func (val *OpenVolumeResponse) Unmarshal(buf []byte) error {
+	return proto.Unmarshal(buf, val)
+}
+
+// Size returns the size of the object, in bytes, once serialized
+func (val *OpenVolumeResponse) Size() int {
+	return proto.Size(val)
+}
+
+// Equal returns whether two OpenVolumeResponse values are equivalent by recursively
+// comparing the message's fields.
+// For more information see the documentation for
+// https://pkg.go.dev/google.golang.org/protobuf/proto#Equal
+func (this *OpenVolumeResponse) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	var that1 *OpenVolumeResponse
+	switch t := that.(type) {
+	case *OpenVolumeResponse:
+		that1 = t
+	case OpenVolumeResponse:
+		that1 = &t
+	default:
+		return false
+	}
+
+	return proto.Equal(this, that1)
+}
+
+// Marshal an object of type ReadBlocksRequest to the protobuf v3 wire format
+func (val *ReadBlocksRequest) Marshal() ([]byte, error) {
+	return proto.Marshal(val)
+}
+
+// Unmarshal an object of type ReadBlocksRequest from the protobuf v3 wire format
+func (val *ReadBlocksRequest) Unmarshal(buf []byte) error {
+	return proto.Unmarshal(buf, val)
+}
+
+// Size returns the size of the object, in bytes, once serialized
+func (val *ReadBlocksRequest) Size() int {
+	return proto.Size(val)
+}
+
+// Equal returns whether two ReadBlocksRequest values are equivalent by recursively
+// comparing the message's fields.
+// For more information see the documentation for
+// https://pkg.go.dev/google.golang.org/protobuf/proto#Equal
+func (this *ReadBlocksRequest) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	var that1 *ReadBlocksRequest
+	switch t := that.(type) {
+	case *ReadBlocksRequest:
+		that1 = t
+	case ReadBlocksRequest:
+		that1 = &t
+	default:
+		return false
+	}
+
+	return proto.Equal(this, that1)
+}
+
+// Marshal an object of type ReadBlocksResponse to the protobuf v3 wire format
+func (val *ReadBlocksResponse) Marshal() ([]byte, error) {
+	return proto.Marshal(val)
+}
+
+// Unmarshal an object of type ReadBlocksResponse from the protobuf v3 wire format
+func (val *ReadBlocksResponse) Unmarshal(buf []byte) error {
+	return proto.Unmarshal(buf, val)
+}
+
+// Size returns the size of the object, in bytes, once serialized
+func (val *ReadBlocksResponse) Size() int {
+	return proto.Size(val)
+}
+
+// Equal returns whether two ReadBlocksResponse values are equivalent by recursively
+// comparing the message's fields.
+// For more information see the documentation for
+// https://pkg.go.dev/google.golang.org/protobuf/proto#Equal
+func (this *ReadBlocksResponse) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	var that1 *ReadBlocksResponse
+	switch t := that.(type) {
+	case *ReadBlocksResponse:
+		that1 = t
+	case ReadBlocksResponse:
+		that1 = &t
+	default:
+		return false
+	}
+
+	return proto.Equal(this, that1)
+}
+
+// Marshal an object of type WriteBatchRequest to the protobuf v3 wire format
+func (val *WriteBatchRequest) Marshal() ([]byte, error) {
+	return proto.Marshal(val)
+}
+
+// Unmarshal an object of type WriteBatchRequest from the protobuf v3 wire format
+func (val *WriteBatchRequest) Unmarshal(buf []byte) error {
+	return proto.Unmarshal(buf, val)
+}
+
+// Size returns the size of the object, in bytes, once serialized
+func (val *WriteBatchRequest) Size() int {
+	return proto.Size(val)
+}
+
+// Equal returns whether two WriteBatchRequest values are equivalent by recursively
+// comparing the message's fields.
+// For more information see the documentation for
+// https://pkg.go.dev/google.golang.org/protobuf/proto#Equal
+func (this *WriteBatchRequest) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	var that1 *WriteBatchRequest
+	switch t := that.(type) {
+	case *WriteBatchRequest:
+		that1 = t
+	case WriteBatchRequest:
+		that1 = &t
+	default:
+		return false
+	}
+
+	return proto.Equal(this, that1)
+}
+
+// Marshal an object of type WriteBatchResponse to the protobuf v3 wire format
+func (val *WriteBatchResponse) Marshal() ([]byte, error) {
+	return proto.Marshal(val)
+}
+
+// Unmarshal an object of type WriteBatchResponse from the protobuf v3 wire format
+func (val *WriteBatchResponse) Unmarshal(buf []byte) error {
+	return proto.Unmarshal(buf, val)
+}
+
+// Size returns the size of the object, in bytes, once serialized
+func (val *WriteBatchResponse) Size() int {
+	return proto.Size(val)
+}
+
+// Equal returns whether two WriteBatchResponse values are equivalent by recursively
+// comparing the message's fields.
+// For more information see the documentation for
+// https://pkg.go.dev/google.golang.org/protobuf/proto#Equal
+func (this *WriteBatchResponse) Equal(that interface{}) bool {
+	if that == nil {
+		return this == nil
+	}
+
+	var that1 *WriteBatchResponse
+	switch t := that.(type) {
+	case *WriteBatchResponse:
+		that1 = t
+	case WriteBatchResponse:
+		that1 = &t
+	default:
+		return false
+	}
+
+	return proto.Equal(this, that1)
+}

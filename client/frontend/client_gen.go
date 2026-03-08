@@ -509,6 +509,16 @@ func (c *clientImpl) ListWorkflowRules(
 	return c.client.ListWorkflowRules(ctx, request, opts...)
 }
 
+func (c *clientImpl) OpenVolume(
+	ctx context.Context,
+	request *workflowservice.OpenVolumeRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.OpenVolumeResponse, error) {
+	ctx, cancel := c.createContext(ctx)
+	defer cancel()
+	return c.client.OpenVolume(ctx, request, opts...)
+}
+
 func (c *clientImpl) PatchSchedule(
 	ctx context.Context,
 	request *workflowservice.PatchScheduleRequest,
@@ -597,6 +607,16 @@ func (c *clientImpl) QueryWorkflow(
 	ctx, cancel := c.createContext(ctx)
 	defer cancel()
 	return c.client.QueryWorkflow(ctx, request, opts...)
+}
+
+func (c *clientImpl) ReadBlocks(
+	ctx context.Context,
+	request *workflowservice.ReadBlocksRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.ReadBlocksResponse, error) {
+	ctx, cancel := c.createContext(ctx)
+	defer cancel()
+	return c.client.ReadBlocks(ctx, request, opts...)
 }
 
 func (c *clientImpl) RecordActivityTaskHeartbeat(
@@ -1067,4 +1087,14 @@ func (c *clientImpl) UpdateWorkflowExecutionOptions(
 	ctx, cancel := c.createContext(ctx)
 	defer cancel()
 	return c.client.UpdateWorkflowExecutionOptions(ctx, request, opts...)
+}
+
+func (c *clientImpl) WriteBatch(
+	ctx context.Context,
+	request *workflowservice.WriteBatchRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.WriteBatchResponse, error) {
+	ctx, cancel := c.createContext(ctx)
+	defer cancel()
+	return c.client.WriteBatch(ctx, request, opts...)
 }

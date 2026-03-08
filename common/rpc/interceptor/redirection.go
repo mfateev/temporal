@@ -147,6 +147,10 @@ var (
 		"RequestCancelActivityExecution": func() any { return &workflowservice.RequestCancelActivityExecutionResponse{} },
 		"TerminateActivityExecution":     func() any { return &workflowservice.TerminateActivityExecutionResponse{} },
 		"DeleteActivityExecution":        func() any { return &workflowservice.DeleteActivityExecutionResponse{} },
+		"CreateVolume":                   func() any { return &workflowservice.CreateVolumeResponse{} },
+		"OpenVolume":                     func() any { return &workflowservice.OpenVolumeResponse{} },
+		"ReadBlocks":                     func() any { return &workflowservice.ReadBlocksResponse{} },
+		"WriteBatch":                     func() any { return &workflowservice.WriteBatchResponse{} },
 	}
 )
 

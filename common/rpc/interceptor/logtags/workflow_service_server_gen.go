@@ -25,6 +25,12 @@ func (wt *WorkflowTags) extractFromWorkflowServiceServerMessage(message any) []t
 		return nil
 	case *workflowservice.CreateScheduleResponse:
 		return nil
+	case *workflowservice.CreateVolumeRequest:
+		return nil
+	case *workflowservice.CreateVolumeResponse:
+		return []tag.Tag{
+			tag.WorkflowRunID(r.GetRunId()),
+		}
 	case *workflowservice.CreateWorkflowRuleRequest:
 		return nil
 	case *workflowservice.CreateWorkflowRuleResponse:
@@ -223,6 +229,10 @@ func (wt *WorkflowTags) extractFromWorkflowServiceServerMessage(message any) []t
 		return nil
 	case *workflowservice.ListWorkflowRulesResponse:
 		return nil
+	case *workflowservice.OpenVolumeRequest:
+		return nil
+	case *workflowservice.OpenVolumeResponse:
+		return nil
 	case *workflowservice.PatchScheduleRequest:
 		return nil
 	case *workflowservice.PatchScheduleResponse:
@@ -283,6 +293,10 @@ func (wt *WorkflowTags) extractFromWorkflowServiceServerMessage(message any) []t
 			tag.WorkflowRunID(r.GetExecution().GetRunId()),
 		}
 	case *workflowservice.QueryWorkflowResponse:
+		return nil
+	case *workflowservice.ReadBlocksRequest:
+		return nil
+	case *workflowservice.ReadBlocksResponse:
 		return nil
 	case *workflowservice.RecordActivityTaskHeartbeatRequest:
 		return wt.fromTaskToken(r.GetTaskToken())
@@ -538,6 +552,10 @@ func (wt *WorkflowTags) extractFromWorkflowServiceServerMessage(message any) []t
 			tag.WorkflowRunID(r.GetWorkflowExecution().GetRunId()),
 		}
 	case *workflowservice.UpdateWorkflowExecutionOptionsResponse:
+		return nil
+	case *workflowservice.WriteBatchRequest:
+		return nil
+	case *workflowservice.WriteBatchResponse:
 		return nil
 	default:
 		return nil

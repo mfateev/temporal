@@ -1042,6 +1042,26 @@ func (mr *MockWorkflowServiceClientMockRecorder) ListWorkflowRules(ctx, in any, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListWorkflowRules", reflect.TypeOf((*MockWorkflowServiceClient)(nil).ListWorkflowRules), varargs...)
 }
 
+// OpenVolume mocks base method.
+func (m *MockWorkflowServiceClient) OpenVolume(ctx context.Context, in *workflowservice.OpenVolumeRequest, opts ...grpc.CallOption) (*workflowservice.OpenVolumeResponse, error) {
+	m.ctrl.T.Helper()
+	varargs := []any{ctx, in}
+	for _, a := range opts {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "OpenVolume", varargs...)
+	ret0, _ := ret[0].(*workflowservice.OpenVolumeResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// OpenVolume indicates an expected call of OpenVolume.
+func (mr *MockWorkflowServiceClientMockRecorder) OpenVolume(ctx, in any, opts ...any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]any{ctx, in}, opts...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "OpenVolume", reflect.TypeOf((*MockWorkflowServiceClient)(nil).OpenVolume), varargs...)
+}
+
 // PatchSchedule mocks base method.
 func (m *MockWorkflowServiceClient) PatchSchedule(ctx context.Context, in *workflowservice.PatchScheduleRequest, opts ...grpc.CallOption) (*workflowservice.PatchScheduleResponse, error) {
 	m.ctrl.T.Helper()
@@ -1220,6 +1240,26 @@ func (mr *MockWorkflowServiceClientMockRecorder) QueryWorkflow(ctx, in any, opts
 	mr.mock.ctrl.T.Helper()
 	varargs := append([]any{ctx, in}, opts...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryWorkflow", reflect.TypeOf((*MockWorkflowServiceClient)(nil).QueryWorkflow), varargs...)
+}
+
+// ReadBlocks mocks base method.
+func (m *MockWorkflowServiceClient) ReadBlocks(ctx context.Context, in *workflowservice.ReadBlocksRequest, opts ...grpc.CallOption) (*workflowservice.ReadBlocksResponse, error) {
+	m.ctrl.T.Helper()
+	varargs := []any{ctx, in}
+	for _, a := range opts {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "ReadBlocks", varargs...)
+	ret0, _ := ret[0].(*workflowservice.ReadBlocksResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReadBlocks indicates an expected call of ReadBlocks.
+func (mr *MockWorkflowServiceClientMockRecorder) ReadBlocks(ctx, in any, opts ...any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]any{ctx, in}, opts...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReadBlocks", reflect.TypeOf((*MockWorkflowServiceClient)(nil).ReadBlocks), varargs...)
 }
 
 // RecordActivityTaskHeartbeat mocks base method.
@@ -2160,4 +2200,24 @@ func (mr *MockWorkflowServiceClientMockRecorder) UpdateWorkflowExecutionOptions(
 	mr.mock.ctrl.T.Helper()
 	varargs := append([]any{ctx, in}, opts...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateWorkflowExecutionOptions", reflect.TypeOf((*MockWorkflowServiceClient)(nil).UpdateWorkflowExecutionOptions), varargs...)
+}
+
+// WriteBatch mocks base method.
+func (m *MockWorkflowServiceClient) WriteBatch(ctx context.Context, in *workflowservice.WriteBatchRequest, opts ...grpc.CallOption) (*workflowservice.WriteBatchResponse, error) {
+	m.ctrl.T.Helper()
+	varargs := []any{ctx, in}
+	for _, a := range opts {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "WriteBatch", varargs...)
+	ret0, _ := ret[0].(*workflowservice.WriteBatchResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WriteBatch indicates an expected call of WriteBatch.
+func (mr *MockWorkflowServiceClientMockRecorder) WriteBatch(ctx, in any, opts ...any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]any{ctx, in}, opts...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WriteBatch", reflect.TypeOf((*MockWorkflowServiceClient)(nil).WriteBatch), varargs...)
 }

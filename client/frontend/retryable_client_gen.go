@@ -761,6 +761,21 @@ func (c *retryableClient) ListWorkflowRules(
 	return resp, err
 }
 
+func (c *retryableClient) OpenVolume(
+	ctx context.Context,
+	request *workflowservice.OpenVolumeRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.OpenVolumeResponse, error) {
+	var resp *workflowservice.OpenVolumeResponse
+	op := func(ctx context.Context) error {
+		var err error
+		resp, err = c.client.OpenVolume(ctx, request, opts...)
+		return err
+	}
+	err := backoff.ThrottleRetryContext(ctx, op, c.policy, c.isRetryable)
+	return resp, err
+}
+
 func (c *retryableClient) PatchSchedule(
 	ctx context.Context,
 	request *workflowservice.PatchScheduleRequest,
@@ -890,6 +905,21 @@ func (c *retryableClient) QueryWorkflow(
 	op := func(ctx context.Context) error {
 		var err error
 		resp, err = c.client.QueryWorkflow(ctx, request, opts...)
+		return err
+	}
+	err := backoff.ThrottleRetryContext(ctx, op, c.policy, c.isRetryable)
+	return resp, err
+}
+
+func (c *retryableClient) ReadBlocks(
+	ctx context.Context,
+	request *workflowservice.ReadBlocksRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.ReadBlocksResponse, error) {
+	var resp *workflowservice.ReadBlocksResponse
+	op := func(ctx context.Context) error {
+		var err error
+		resp, err = c.client.ReadBlocks(ctx, request, opts...)
 		return err
 	}
 	err := backoff.ThrottleRetryContext(ctx, op, c.policy, c.isRetryable)
@@ -1595,6 +1625,21 @@ func (c *retryableClient) UpdateWorkflowExecutionOptions(
 	op := func(ctx context.Context) error {
 		var err error
 		resp, err = c.client.UpdateWorkflowExecutionOptions(ctx, request, opts...)
+		return err
+	}
+	err := backoff.ThrottleRetryContext(ctx, op, c.policy, c.isRetryable)
+	return resp, err
+}
+
+func (c *retryableClient) WriteBatch(
+	ctx context.Context,
+	request *workflowservice.WriteBatchRequest,
+	opts ...grpc.CallOption,
+) (*workflowservice.WriteBatchResponse, error) {
+	var resp *workflowservice.WriteBatchResponse
+	op := func(ctx context.Context) error {
+		var err error
+		resp, err = c.client.WriteBatch(ctx, request, opts...)
 		return err
 	}
 	err := backoff.ThrottleRetryContext(ctx, op, c.policy, c.isRetryable)

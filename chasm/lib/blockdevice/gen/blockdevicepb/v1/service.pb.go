@@ -26,19 +26,37 @@ var File_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto protorefle
 
 const file_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto_rawDesc = "" +
 	"\n" +
-	"<temporal/server/chasm/lib/blockdevice/proto/v1/service.proto\x12.temporal.server.chasm.lib.blockdevice.proto.v1\x1aEtemporal/server/chasm/lib/blockdevice/proto/v1/request_response.proto\x1a.temporal/server/api/routing/v1/extension.proto2\xd2\x01\n" +
+	"<temporal/server/chasm/lib/blockdevice/proto/v1/service.proto\x12.temporal.server.chasm.lib.blockdevice.proto.v1\x1aEtemporal/server/chasm/lib/blockdevice/proto/v1/request_response.proto\x1a.temporal/server/api/routing/v1/extension.proto2\xfa\x05\n" +
 	"\x12BlockDeviceService\x12\xbb\x01\n" +
-	"\fCreateVolume\x12C.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest\x1aD.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse\" \x92\xc4\x03\x1c\x1a\x1afrontend_request.volume_idBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
+	"\fCreateVolume\x12C.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest\x1aD.temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse\" \x92\xc4\x03\x1c\x1a\x1afrontend_request.volume_id\x12\xb5\x01\n" +
+	"\n" +
+	"OpenVolume\x12A.temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeRequest\x1aB.temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeResponse\" \x92\xc4\x03\x1c\x1a\x1afrontend_request.volume_id\x12\xb5\x01\n" +
+	"\n" +
+	"ReadBlocks\x12A.temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksRequest\x1aB.temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksResponse\" \x92\xc4\x03\x1c\x1a\x1afrontend_request.volume_id\x12\xb5\x01\n" +
+	"\n" +
+	"WriteBatch\x12A.temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchRequest\x1aB.temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchResponse\" \x92\xc4\x03\x1c\x1a\x1afrontend_request.volume_idBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
 
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto_goTypes = []any{
 	(*CreateVolumeRequest)(nil),  // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest
-	(*CreateVolumeResponse)(nil), // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
+	(*OpenVolumeRequest)(nil),    // 1: temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeRequest
+	(*ReadBlocksRequest)(nil),    // 2: temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksRequest
+	(*WriteBatchRequest)(nil),    // 3: temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchRequest
+	(*CreateVolumeResponse)(nil), // 4: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
+	(*OpenVolumeResponse)(nil),   // 5: temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeResponse
+	(*ReadBlocksResponse)(nil),   // 6: temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksResponse
+	(*WriteBatchResponse)(nil),   // 7: temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchResponse
 }
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_service_proto_depIdxs = []int32{
 	0, // 0: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.CreateVolume:input_type -> temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest
-	1, // 1: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.CreateVolume:output_type -> temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 1: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.OpenVolume:input_type -> temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeRequest
+	2, // 2: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.ReadBlocks:input_type -> temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksRequest
+	3, // 3: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.WriteBatch:input_type -> temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchRequest
+	4, // 4: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.CreateVolume:output_type -> temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
+	5, // 5: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.OpenVolume:output_type -> temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeResponse
+	6, // 6: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.ReadBlocks:output_type -> temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksResponse
+	7, // 7: temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService.WriteBatch:output_type -> temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchResponse
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

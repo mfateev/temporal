@@ -1,6 +1,7 @@
 package blockdevice
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -113,4 +114,47 @@ func TestVolumeTerminate(t *testing.T) {
 	_, err := v.Terminate(ctx, chasm.TerminateComponentRequest{})
 	require.NoError(t, err)
 	require.Equal(t, blockdevicepb.VOLUME_STATUS_TERMINATED, v.Status)
+}
+
+func TestVolumeReadWriteBlocks(t *testing.T) {
+	ctx := &chasm.MockMutableContext{
+		MockContext: chasm.MockContext{
+			HandleNow: func(chasm.Component) time.Time {
+				return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+			},
+		},
+	}
+	readCtx := &chasm.MockContext{}
+
+	volume, err := NewVolume(ctx, &workflowservice.CreateVolumeRequest{
+		VolumeId:       "vol-1",
+		SizeBytes:      4 * defaultBlockSizeBytes,
+		BlockSizeBytes: defaultBlockSizeBytes,
+	})
+	require.NoError(t, err)
+
+	t.Run("unwritten blocks return zeros", func(t *testing.T) {
+		got := volume.ReadBlocks(readCtx, 0, 2)
+		require.Len(t, got, 2*defaultBlockSizeBytes)
+		require.Equal(t, make([]byte, 2*defaultBlockSizeBytes), got)
+	})
+
+	t.Run("write and read round-trip", func(t *testing.T) {
+		firstBlock := bytes.Repeat([]byte{0x11}, defaultBlockSizeBytes)
+		secondBlock := bytes.Repeat([]byte{0x22}, defaultBlockSizeBytes)
+		volume.WriteBlock(ctx, 1, firstBlock)
+		volume.WriteBlock(ctx, 2, secondBlock)
+
+		got := volume.ReadBlocks(readCtx, 1, 2)
+		require.Equal(t, append(firstBlock, secondBlock...), got)
+	})
+
+	t.Run("write clones input bytes", func(t *testing.T) {
+		input := bytes.Repeat([]byte{0x33}, defaultBlockSizeBytes)
+		volume.WriteBlock(ctx, 3, input)
+		input[0] = 0x44
+
+		got := volume.ReadBlocks(readCtx, 3, 1)
+		require.Equal(t, byte(0x33), got[0])
+	})
 }

@@ -709,6 +709,20 @@ func (c *metricClient) ListWorkflowRules(
 	return c.client.ListWorkflowRules(ctx, request, opts...)
 }
 
+func (c *metricClient) OpenVolume(
+	ctx context.Context,
+	request *workflowservice.OpenVolumeRequest,
+	opts ...grpc.CallOption,
+) (_ *workflowservice.OpenVolumeResponse, retError error) {
+
+	metricsHandler, startTime := c.startMetricsRecording(ctx, "FrontendClientOpenVolume")
+	defer func() {
+		c.finishMetricsRecording(metricsHandler, startTime, retError)
+	}()
+
+	return c.client.OpenVolume(ctx, request, opts...)
+}
+
 func (c *metricClient) PatchSchedule(
 	ctx context.Context,
 	request *workflowservice.PatchScheduleRequest,
@@ -833,6 +847,20 @@ func (c *metricClient) QueryWorkflow(
 	}()
 
 	return c.client.QueryWorkflow(ctx, request, opts...)
+}
+
+func (c *metricClient) ReadBlocks(
+	ctx context.Context,
+	request *workflowservice.ReadBlocksRequest,
+	opts ...grpc.CallOption,
+) (_ *workflowservice.ReadBlocksResponse, retError error) {
+
+	metricsHandler, startTime := c.startMetricsRecording(ctx, "FrontendClientReadBlocks")
+	defer func() {
+		c.finishMetricsRecording(metricsHandler, startTime, retError)
+	}()
+
+	return c.client.ReadBlocks(ctx, request, opts...)
 }
 
 func (c *metricClient) RecordActivityTaskHeartbeat(
@@ -1491,4 +1519,18 @@ func (c *metricClient) UpdateWorkflowExecutionOptions(
 	}()
 
 	return c.client.UpdateWorkflowExecutionOptions(ctx, request, opts...)
+}
+
+func (c *metricClient) WriteBatch(
+	ctx context.Context,
+	request *workflowservice.WriteBatchRequest,
+	opts ...grpc.CallOption,
+) (_ *workflowservice.WriteBatchResponse, retError error) {
+
+	metricsHandler, startTime := c.startMetricsRecording(ctx, "FrontendClientWriteBatch")
+	defer func() {
+		c.finishMetricsRecording(metricsHandler, startTime, retError)
+	}()
+
+	return c.client.WriteBatch(ctx, request, opts...)
 }

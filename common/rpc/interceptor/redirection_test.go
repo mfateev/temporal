@@ -204,6 +204,10 @@ func (s *redirectionInterceptorSuite) TestGlobalAPI() {
 		"RequestCancelActivityExecution": {},
 		"TerminateActivityExecution":     {},
 		"DeleteActivityExecution":        {},
+		"CreateVolume":                   {},
+		"OpenVolume":                     {},
+		"ReadBlocks":                     {},
+		"WriteBatch":                     {},
 	}, apis)
 }
 

@@ -101,3 +101,132 @@ func (c *BlockDeviceServiceLayeredClient) CreateVolume(
 	}
 	return backoff.ThrottleRetryContextWithReturn(ctx, call, c.retryPolicy, common.IsServiceClientTransientError)
 }
+func (c *BlockDeviceServiceLayeredClient) callOpenVolumeNoRetry(
+	ctx context.Context,
+	request *OpenVolumeRequest,
+	opts ...grpc.CallOption,
+) (*OpenVolumeResponse, error) {
+	var response *OpenVolumeResponse
+	var err error
+	startTime := time.Now().UTC()
+	// the caller is a namespace, hence the tag below.
+	caller := headers.GetCallerInfo(ctx).CallerName
+	metricsHandler := c.metricsHandler.WithTags(
+		metrics.OperationTag("BlockDeviceService.OpenVolume"),
+		metrics.NamespaceTag(caller),
+		metrics.ServiceRoleTag(metrics.HistoryRoleTagValue),
+	)
+	metrics.ClientRequests.With(metricsHandler).Record(1)
+	defer func() {
+		if err != nil {
+			metrics.ClientFailures.With(metricsHandler).Record(1, metrics.ServiceErrorTypeTag(err))
+		}
+		metrics.ClientLatency.With(metricsHandler).Record(time.Since(startTime))
+	}()
+	shardID := common.WorkflowIDToHistoryShard(request.GetNamespaceId(), request.GetFrontendRequest().GetVolumeId(), c.numShards)
+	op := func(ctx context.Context, client BlockDeviceServiceClient) error {
+		var err error
+		ctx, cancel := context.WithTimeout(ctx, history.DefaultTimeout)
+		defer cancel()
+		response, err = client.OpenVolume(ctx, request, opts...)
+		return err
+	}
+	err = c.redirector.Execute(ctx, shardID, op)
+	return response, err
+}
+func (c *BlockDeviceServiceLayeredClient) OpenVolume(
+	ctx context.Context,
+	request *OpenVolumeRequest,
+	opts ...grpc.CallOption,
+) (*OpenVolumeResponse, error) {
+	call := func(ctx context.Context) (*OpenVolumeResponse, error) {
+		return c.callOpenVolumeNoRetry(ctx, request, opts...)
+	}
+	return backoff.ThrottleRetryContextWithReturn(ctx, call, c.retryPolicy, common.IsServiceClientTransientError)
+}
+func (c *BlockDeviceServiceLayeredClient) callReadBlocksNoRetry(
+	ctx context.Context,
+	request *ReadBlocksRequest,
+	opts ...grpc.CallOption,
+) (*ReadBlocksResponse, error) {
+	var response *ReadBlocksResponse
+	var err error
+	startTime := time.Now().UTC()
+	// the caller is a namespace, hence the tag below.
+	caller := headers.GetCallerInfo(ctx).CallerName
+	metricsHandler := c.metricsHandler.WithTags(
+		metrics.OperationTag("BlockDeviceService.ReadBlocks"),
+		metrics.NamespaceTag(caller),
+		metrics.ServiceRoleTag(metrics.HistoryRoleTagValue),
+	)
+	metrics.ClientRequests.With(metricsHandler).Record(1)
+	defer func() {
+		if err != nil {
+			metrics.ClientFailures.With(metricsHandler).Record(1, metrics.ServiceErrorTypeTag(err))
+		}
+		metrics.ClientLatency.With(metricsHandler).Record(time.Since(startTime))
+	}()
+	shardID := common.WorkflowIDToHistoryShard(request.GetNamespaceId(), request.GetFrontendRequest().GetVolumeId(), c.numShards)
+	op := func(ctx context.Context, client BlockDeviceServiceClient) error {
+		var err error
+		ctx, cancel := context.WithTimeout(ctx, history.DefaultTimeout)
+		defer cancel()
+		response, err = client.ReadBlocks(ctx, request, opts...)
+		return err
+	}
+	err = c.redirector.Execute(ctx, shardID, op)
+	return response, err
+}
+func (c *BlockDeviceServiceLayeredClient) ReadBlocks(
+	ctx context.Context,
+	request *ReadBlocksRequest,
+	opts ...grpc.CallOption,
+) (*ReadBlocksResponse, error) {
+	call := func(ctx context.Context) (*ReadBlocksResponse, error) {
+		return c.callReadBlocksNoRetry(ctx, request, opts...)
+	}
+	return backoff.ThrottleRetryContextWithReturn(ctx, call, c.retryPolicy, common.IsServiceClientTransientError)
+}
+func (c *BlockDeviceServiceLayeredClient) callWriteBatchNoRetry(
+	ctx context.Context,
+	request *WriteBatchRequest,
+	opts ...grpc.CallOption,
+) (*WriteBatchResponse, error) {
+	var response *WriteBatchResponse
+	var err error
+	startTime := time.Now().UTC()
+	// the caller is a namespace, hence the tag below.
+	caller := headers.GetCallerInfo(ctx).CallerName
+	metricsHandler := c.metricsHandler.WithTags(
+		metrics.OperationTag("BlockDeviceService.WriteBatch"),
+		metrics.NamespaceTag(caller),
+		metrics.ServiceRoleTag(metrics.HistoryRoleTagValue),
+	)
+	metrics.ClientRequests.With(metricsHandler).Record(1)
+	defer func() {
+		if err != nil {
+			metrics.ClientFailures.With(metricsHandler).Record(1, metrics.ServiceErrorTypeTag(err))
+		}
+		metrics.ClientLatency.With(metricsHandler).Record(time.Since(startTime))
+	}()
+	shardID := common.WorkflowIDToHistoryShard(request.GetNamespaceId(), request.GetFrontendRequest().GetVolumeId(), c.numShards)
+	op := func(ctx context.Context, client BlockDeviceServiceClient) error {
+		var err error
+		ctx, cancel := context.WithTimeout(ctx, history.DefaultTimeout)
+		defer cancel()
+		response, err = client.WriteBatch(ctx, request, opts...)
+		return err
+	}
+	err = c.redirector.Execute(ctx, shardID, op)
+	return response, err
+}
+func (c *BlockDeviceServiceLayeredClient) WriteBatch(
+	ctx context.Context,
+	request *WriteBatchRequest,
+	opts ...grpc.CallOption,
+) (*WriteBatchResponse, error) {
+	call := func(ctx context.Context) (*WriteBatchResponse, error) {
+		return c.callWriteBatchNoRetry(ctx, request, opts...)
+	}
+	return backoff.ThrottleRetryContextWithReturn(ctx, call, c.retryPolicy, common.IsServiceClientTransientError)
+}

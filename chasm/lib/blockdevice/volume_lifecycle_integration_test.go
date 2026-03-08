@@ -1,6 +1,7 @@
 package blockdevice_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"path"
@@ -23,7 +24,9 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-func TestCreateVolumeIntegration(t *testing.T) {
+const testBlockSizeBytes = 4096
+
+func TestVolumeLifecycleIntegration(t *testing.T) {
 	cfg := loadSQLiteConfig(t)
 	setTestPorts(cfg)
 
@@ -72,6 +75,77 @@ func TestCreateVolumeIntegration(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, volumeID, createResp.GetVolumeId())
 	require.NotEmpty(t, createResp.GetRunId())
+
+	openResp, err := workflowClient.OpenVolume(ctx, &workflowservice.OpenVolumeRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+	})
+	require.NoError(t, err)
+	require.Equal(t, volumeID, openResp.GetVolumeId())
+	require.Equal(t, int64(1<<30), openResp.GetSizeBytes())
+	require.Equal(t, int32(testBlockSizeBytes), openResp.GetBlockSizeBytes())
+
+	firstBlock := bytes.Repeat([]byte{0xAA}, testBlockSizeBytes)
+	secondBlock := bytes.Repeat([]byte{0xBB}, testBlockSizeBytes)
+	thirdBlock := bytes.Repeat([]byte{0xCC}, testBlockSizeBytes)
+	zeroBlock := make([]byte, testBlockSizeBytes)
+
+	writeResp, err := workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		Writes: []*workflowservice.BlockWrite{
+			{
+				Lba:  1,
+				Data: firstBlock,
+			},
+			{
+				Lba:  1,
+				Data: secondBlock,
+			},
+			{
+				Lba:  3,
+				Data: thirdBlock,
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, uint32(3), writeResp.GetWritesApplied())
+
+	readResp, err := workflowClient.ReadBlocks(ctx, &workflowservice.ReadBlocksRequest{
+		Namespace:  namespace,
+		VolumeId:   volumeID,
+		StartLba:   1,
+		BlockCount: 3,
+	})
+	require.NoError(t, err)
+	require.Equal(
+		t,
+		append(append(secondBlock, zeroBlock...), thirdBlock...),
+		readResp.GetData(),
+	)
+
+	maxLBA := uint64(openResp.GetSizeBytes())/uint64(openResp.GetBlockSizeBytes()) - 1
+	_, err = workflowClient.ReadBlocks(ctx, &workflowservice.ReadBlocksRequest{
+		Namespace:  namespace,
+		VolumeId:   volumeID,
+		StartLba:   maxLBA + 1,
+		BlockCount: 1,
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	_, err = workflowClient.WriteBatch(ctx, &workflowservice.WriteBatchRequest{
+		Namespace: namespace,
+		VolumeId:  volumeID,
+		Writes: []*workflowservice.BlockWrite{
+			{
+				Lba:  maxLBA + 1,
+				Data: firstBlock,
+			},
+		},
+	})
+	require.Error(t, err)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 
 	_, err = workflowClient.CreateVolume(ctx, &workflowservice.CreateVolumeRequest{
 		Namespace: namespace,

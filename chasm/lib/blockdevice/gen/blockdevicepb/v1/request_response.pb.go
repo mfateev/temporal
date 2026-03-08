@@ -119,6 +119,294 @@ func (x *CreateVolumeResponse) GetFrontendResponse() *v1.CreateVolumeResponse {
 	return nil
 }
 
+type OpenVolumeRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	NamespaceId     string                 `protobuf:"bytes,1,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	FrontendRequest *v1.OpenVolumeRequest  `protobuf:"bytes,2,opt,name=frontend_request,json=frontendRequest,proto3" json:"frontend_request,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *OpenVolumeRequest) Reset() {
+	*x = OpenVolumeRequest{}
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenVolumeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenVolumeRequest) ProtoMessage() {}
+
+func (x *OpenVolumeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenVolumeRequest.ProtoReflect.Descriptor instead.
+func (*OpenVolumeRequest) Descriptor() ([]byte, []int) {
+	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *OpenVolumeRequest) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *OpenVolumeRequest) GetFrontendRequest() *v1.OpenVolumeRequest {
+	if x != nil {
+		return x.FrontendRequest
+	}
+	return nil
+}
+
+type OpenVolumeResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	FrontendResponse *v1.OpenVolumeResponse `protobuf:"bytes,1,opt,name=frontend_response,json=frontendResponse,proto3" json:"frontend_response,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *OpenVolumeResponse) Reset() {
+	*x = OpenVolumeResponse{}
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenVolumeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenVolumeResponse) ProtoMessage() {}
+
+func (x *OpenVolumeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenVolumeResponse.ProtoReflect.Descriptor instead.
+func (*OpenVolumeResponse) Descriptor() ([]byte, []int) {
+	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *OpenVolumeResponse) GetFrontendResponse() *v1.OpenVolumeResponse {
+	if x != nil {
+		return x.FrontendResponse
+	}
+	return nil
+}
+
+type ReadBlocksRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	NamespaceId     string                 `protobuf:"bytes,1,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	FrontendRequest *v1.ReadBlocksRequest  `protobuf:"bytes,2,opt,name=frontend_request,json=frontendRequest,proto3" json:"frontend_request,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ReadBlocksRequest) Reset() {
+	*x = ReadBlocksRequest{}
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBlocksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBlocksRequest) ProtoMessage() {}
+
+func (x *ReadBlocksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBlocksRequest.ProtoReflect.Descriptor instead.
+func (*ReadBlocksRequest) Descriptor() ([]byte, []int) {
+	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ReadBlocksRequest) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *ReadBlocksRequest) GetFrontendRequest() *v1.ReadBlocksRequest {
+	if x != nil {
+		return x.FrontendRequest
+	}
+	return nil
+}
+
+type ReadBlocksResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	FrontendResponse *v1.ReadBlocksResponse `protobuf:"bytes,1,opt,name=frontend_response,json=frontendResponse,proto3" json:"frontend_response,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ReadBlocksResponse) Reset() {
+	*x = ReadBlocksResponse{}
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBlocksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBlocksResponse) ProtoMessage() {}
+
+func (x *ReadBlocksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBlocksResponse.ProtoReflect.Descriptor instead.
+func (*ReadBlocksResponse) Descriptor() ([]byte, []int) {
+	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ReadBlocksResponse) GetFrontendResponse() *v1.ReadBlocksResponse {
+	if x != nil {
+		return x.FrontendResponse
+	}
+	return nil
+}
+
+type WriteBatchRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	NamespaceId     string                 `protobuf:"bytes,1,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	FrontendRequest *v1.WriteBatchRequest  `protobuf:"bytes,2,opt,name=frontend_request,json=frontendRequest,proto3" json:"frontend_request,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *WriteBatchRequest) Reset() {
+	*x = WriteBatchRequest{}
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteBatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteBatchRequest) ProtoMessage() {}
+
+func (x *WriteBatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteBatchRequest.ProtoReflect.Descriptor instead.
+func (*WriteBatchRequest) Descriptor() ([]byte, []int) {
+	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *WriteBatchRequest) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *WriteBatchRequest) GetFrontendRequest() *v1.WriteBatchRequest {
+	if x != nil {
+		return x.FrontendRequest
+	}
+	return nil
+}
+
+type WriteBatchResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	FrontendResponse *v1.WriteBatchResponse `protobuf:"bytes,1,opt,name=frontend_response,json=frontendResponse,proto3" json:"frontend_response,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *WriteBatchResponse) Reset() {
+	*x = WriteBatchResponse{}
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteBatchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteBatchResponse) ProtoMessage() {}
+
+func (x *WriteBatchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteBatchResponse.ProtoReflect.Descriptor instead.
+func (*WriteBatchResponse) Descriptor() ([]byte, []int) {
+	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *WriteBatchResponse) GetFrontendResponse() *v1.WriteBatchResponse {
+	if x != nil {
+		return x.FrontendResponse
+	}
+	return nil
+}
+
 var File_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto protoreflect.FileDescriptor
 
 const file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDesc = "" +
@@ -128,7 +416,22 @@ const file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto
 	"\fnamespace_id\x18\x01 \x01(\tR\vnamespaceId\x12_\n" +
 	"\x10frontend_request\x18\x02 \x01(\v24.temporal.api.workflowservice.v1.CreateVolumeRequestR\x0ffrontendRequest\"z\n" +
 	"\x14CreateVolumeResponse\x12b\n" +
-	"\x11frontend_response\x18\x01 \x01(\v25.temporal.api.workflowservice.v1.CreateVolumeResponseR\x10frontendResponseBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
+	"\x11frontend_response\x18\x01 \x01(\v25.temporal.api.workflowservice.v1.CreateVolumeResponseR\x10frontendResponse\"\x95\x01\n" +
+	"\x11OpenVolumeRequest\x12!\n" +
+	"\fnamespace_id\x18\x01 \x01(\tR\vnamespaceId\x12]\n" +
+	"\x10frontend_request\x18\x02 \x01(\v22.temporal.api.workflowservice.v1.OpenVolumeRequestR\x0ffrontendRequest\"v\n" +
+	"\x12OpenVolumeResponse\x12`\n" +
+	"\x11frontend_response\x18\x01 \x01(\v23.temporal.api.workflowservice.v1.OpenVolumeResponseR\x10frontendResponse\"\x95\x01\n" +
+	"\x11ReadBlocksRequest\x12!\n" +
+	"\fnamespace_id\x18\x01 \x01(\tR\vnamespaceId\x12]\n" +
+	"\x10frontend_request\x18\x02 \x01(\v22.temporal.api.workflowservice.v1.ReadBlocksRequestR\x0ffrontendRequest\"v\n" +
+	"\x12ReadBlocksResponse\x12`\n" +
+	"\x11frontend_response\x18\x01 \x01(\v23.temporal.api.workflowservice.v1.ReadBlocksResponseR\x10frontendResponse\"\x95\x01\n" +
+	"\x11WriteBatchRequest\x12!\n" +
+	"\fnamespace_id\x18\x01 \x01(\tR\vnamespaceId\x12]\n" +
+	"\x10frontend_request\x18\x02 \x01(\v22.temporal.api.workflowservice.v1.WriteBatchRequestR\x0ffrontendRequest\"v\n" +
+	"\x12WriteBatchResponse\x12`\n" +
+	"\x11frontend_response\x18\x01 \x01(\v23.temporal.api.workflowservice.v1.WriteBatchResponseR\x10frontendResponseBMZKgo.temporal.io/server/chasm/lib/blockdevice/gen/blockdevicepb;blockdevicepbb\x06proto3"
 
 var (
 	file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescOnce sync.Once
@@ -142,21 +445,39 @@ func file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_
 	return file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDescData
 }
 
-var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_goTypes = []any{
 	(*CreateVolumeRequest)(nil),     // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest
 	(*CreateVolumeResponse)(nil),    // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse
-	(*v1.CreateVolumeRequest)(nil),  // 2: temporal.api.workflowservice.v1.CreateVolumeRequest
-	(*v1.CreateVolumeResponse)(nil), // 3: temporal.api.workflowservice.v1.CreateVolumeResponse
+	(*OpenVolumeRequest)(nil),       // 2: temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeRequest
+	(*OpenVolumeResponse)(nil),      // 3: temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeResponse
+	(*ReadBlocksRequest)(nil),       // 4: temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksRequest
+	(*ReadBlocksResponse)(nil),      // 5: temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksResponse
+	(*WriteBatchRequest)(nil),       // 6: temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchRequest
+	(*WriteBatchResponse)(nil),      // 7: temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchResponse
+	(*v1.CreateVolumeRequest)(nil),  // 8: temporal.api.workflowservice.v1.CreateVolumeRequest
+	(*v1.CreateVolumeResponse)(nil), // 9: temporal.api.workflowservice.v1.CreateVolumeResponse
+	(*v1.OpenVolumeRequest)(nil),    // 10: temporal.api.workflowservice.v1.OpenVolumeRequest
+	(*v1.OpenVolumeResponse)(nil),   // 11: temporal.api.workflowservice.v1.OpenVolumeResponse
+	(*v1.ReadBlocksRequest)(nil),    // 12: temporal.api.workflowservice.v1.ReadBlocksRequest
+	(*v1.ReadBlocksResponse)(nil),   // 13: temporal.api.workflowservice.v1.ReadBlocksResponse
+	(*v1.WriteBatchRequest)(nil),    // 14: temporal.api.workflowservice.v1.WriteBatchRequest
+	(*v1.WriteBatchResponse)(nil),   // 15: temporal.api.workflowservice.v1.WriteBatchResponse
 }
 var file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_depIdxs = []int32{
-	2, // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest.frontend_request:type_name -> temporal.api.workflowservice.v1.CreateVolumeRequest
-	3, // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse.frontend_response:type_name -> temporal.api.workflowservice.v1.CreateVolumeResponse
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	8,  // 0: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeRequest.frontend_request:type_name -> temporal.api.workflowservice.v1.CreateVolumeRequest
+	9,  // 1: temporal.server.chasm.lib.blockdevice.proto.v1.CreateVolumeResponse.frontend_response:type_name -> temporal.api.workflowservice.v1.CreateVolumeResponse
+	10, // 2: temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeRequest.frontend_request:type_name -> temporal.api.workflowservice.v1.OpenVolumeRequest
+	11, // 3: temporal.server.chasm.lib.blockdevice.proto.v1.OpenVolumeResponse.frontend_response:type_name -> temporal.api.workflowservice.v1.OpenVolumeResponse
+	12, // 4: temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksRequest.frontend_request:type_name -> temporal.api.workflowservice.v1.ReadBlocksRequest
+	13, // 5: temporal.server.chasm.lib.blockdevice.proto.v1.ReadBlocksResponse.frontend_response:type_name -> temporal.api.workflowservice.v1.ReadBlocksResponse
+	14, // 6: temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchRequest.frontend_request:type_name -> temporal.api.workflowservice.v1.WriteBatchRequest
+	15, // 7: temporal.server.chasm.lib.blockdevice.proto.v1.WriteBatchResponse.frontend_response:type_name -> temporal.api.workflowservice.v1.WriteBatchResponse
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_init() }
@@ -170,7 +491,7 @@ func file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDesc), len(file_temporal_server_chasm_lib_blockdevice_proto_v1_request_response_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -83,6 +83,7 @@ var (
 		"/temporal.api.workflowservice.v1.WorkflowService/CreateSchedule":                   1,
 		"/temporal.api.workflowservice.v1.WorkflowService/StartBatchOperation":              1,
 		"/temporal.api.workflowservice.v1.WorkflowService/StartActivityExecution":           1,
+		"/temporal.api.workflowservice.v1.WorkflowService/CreateVolume":                     1,
 		DispatchNexusTaskByNamespaceAndTaskQueueAPIName:                                     1,
 		DispatchNexusTaskByEndpointAPIName:                                                  1,
 
@@ -129,6 +130,7 @@ var (
 		"/temporal.api.workflowservice.v1.WorkflowService/RequestCancelActivityExecution":        2,
 		"/temporal.api.workflowservice.v1.WorkflowService/TerminateActivityExecution":            2,
 		"/temporal.api.workflowservice.v1.WorkflowService/DeleteActivityExecution":               2,
+		"/temporal.api.workflowservice.v1.WorkflowService/WriteBatch":                           2,
 		"/temporal.api.workflowservice.v1.WorkflowService/PauseWorkflowExecution":                2,
 		"/temporal.api.workflowservice.v1.WorkflowService/UnpauseWorkflowExecution":              2,
 
@@ -136,6 +138,8 @@ var (
 		"/temporal.api.workflowservice.v1.WorkflowService/DescribeWorkflowExecution":       3,
 		"/temporal.api.workflowservice.v1.WorkflowService/DescribeActivityExecution":       3,
 		"/temporal.api.workflowservice.v1.WorkflowService/DescribeTaskQueue":               3,
+		"/temporal.api.workflowservice.v1.WorkflowService/OpenVolume":                      3,
+		"/temporal.api.workflowservice.v1.WorkflowService/ReadBlocks":                      3,
 		"/temporal.api.workflowservice.v1.WorkflowService/GetWorkerBuildIdCompatibility":   3,
 		"/temporal.api.workflowservice.v1.WorkflowService/GetWorkerVersioningRules":        3,
 		"/temporal.api.workflowservice.v1.WorkflowService/ListTaskQueuePartitions":         3,

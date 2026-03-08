@@ -25,6 +25,7 @@ Before starting the implementation of any request, you MUST REVIEW the following
 # Container Context
 - Additional environment guidance is documented in `/home/dev/CLAUDE.md`.
 - Task-specific context is documented in `/home/dev/task/CLAUDE.md` and `/home/dev/task/TASK_STATUS.md`.
+- Task validation procedures and current validation status are documented in `/home/dev/task/VALIDATION_NOTES.md`.
 - Git push policy in this container:
   - Push only to `origin` (your fork).
   - Do not push directly to `main` or `master`; use feature/task branches.
@@ -83,6 +84,7 @@ Before starting the implementation of any request, you MUST REVIEW the following
 ## Testing:
 - Write tests for new functionality
 - Run tests after altering code or tests
+- Tests must never be ignored (do not use `t.Skip`, `#[ignore]`, or equivalent bypasses)
 - Start with unit tests for fastest feedback
 - Prefer `require` over `assert`, avoid testify suites in unit tests (functional tests require suites for test cluster setup), use `require.Eventually` instead of `time.Sleep` (forbidden by linter)
 
@@ -116,3 +118,7 @@ When planning (under 'Software Engineering Tasks'):
 - Implement blockdevice work in phase branches (for example, `phase1-blockdevice`, `phase2-blockdevice`).
 - Merge blockdevice phase branches into the long-lived integration branch `blockdevice`.
 - Open blockdevice PRs against `blockdevice` until release readiness is explicitly approved.
+
+# API Exposure Policy
+- No direct calls to history service from external callers are ever allowed.
+- External clients must use frontend-exposed APIs; history endpoints are internal service-to-service only.

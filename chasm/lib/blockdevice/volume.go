@@ -11,6 +11,7 @@ const defaultBlockSizeBytes = 4096
 type Volume struct {
 	chasm.UnimplementedComponent
 	*blockdevicepb.VolumeState
+	Blocks chasm.Map[uint64, *Block]
 }
 
 var _ chasm.RootComponent = (*Volume)(nil)
@@ -64,5 +65,64 @@ func NewVolume(
 			BlockSizeBytes: blockSize,
 			SizeBytes:      uint64(req.GetSizeBytes()),
 		},
+		Blocks: make(chasm.Map[uint64, *Block]),
 	}, nil
+}
+
+func (v *Volume) maxLBA() (uint64, bool) {
+	blockSize := v.GetBlockSizeBytes()
+	if blockSize == 0 {
+		return 0, false
+	}
+
+	blockCount := v.GetSizeBytes() / uint64(blockSize)
+	if blockCount == 0 {
+		return 0, false
+	}
+	return blockCount - 1, true
+}
+
+func (v *Volume) ReadBlocks(ctx chasm.Context, startLBA uint64, blockCount uint32) []byte {
+	blockSize := int(v.GetBlockSizeBytes())
+	buf := make([]byte, int(blockCount)*blockSize)
+
+	for i := uint32(0); i < blockCount; i++ {
+		lba := startLBA + uint64(i)
+		blockField, ok := v.Blocks[lba]
+		if !ok {
+			continue
+		}
+		block, ok := blockField.TryGet(ctx)
+		if !ok || block == nil {
+			continue
+		}
+
+		offset := int(i) * blockSize
+		copy(buf[offset:offset+blockSize], block.GetData())
+	}
+
+	return buf
+}
+
+func (v *Volume) WriteBlock(ctx chasm.MutableContext, lba uint64, data []byte) {
+	if v.Blocks == nil {
+		v.Blocks = make(chasm.Map[uint64, *Block])
+	}
+
+	clonedData := append([]byte(nil), data...)
+
+	if blockField, ok := v.Blocks[lba]; ok {
+		block := blockField.Get(ctx)
+		if block.BlockState == nil {
+			block.BlockState = &blockdevicepb.BlockState{}
+		}
+		block.Data = clonedData
+		return
+	}
+
+	v.Blocks[lba] = chasm.NewComponentField(ctx, &Block{
+		BlockState: &blockdevicepb.BlockState{
+			Data: clonedData,
+		},
+	})
 }

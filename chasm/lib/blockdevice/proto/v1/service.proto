@@ -11,4 +11,16 @@ service BlockDeviceService {
     rpc CreateVolume(CreateVolumeRequest) returns (CreateVolumeResponse) {
         option (temporal.server.api.routing.v1.routing).business_id = "frontend_request.volume_id";
     }
+
+    rpc OpenVolume(OpenVolumeRequest) returns (OpenVolumeResponse) {
+        option (temporal.server.api.routing.v1.routing).business_id = "frontend_request.volume_id";
+    }
+
+    rpc ReadBlocks(ReadBlocksRequest) returns (ReadBlocksResponse) {
+        option (temporal.server.api.routing.v1.routing).business_id = "frontend_request.volume_id";
+    }
+
+    rpc WriteBatch(WriteBatchRequest) returns (WriteBatchResponse) {
+        option (temporal.server.api.routing.v1.routing).business_id = "frontend_request.volume_id";
+    }
 }

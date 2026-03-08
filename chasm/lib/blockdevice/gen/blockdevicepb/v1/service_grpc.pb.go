@@ -21,6 +21,9 @@ const _ = grpc.SupportPackageIsVersion7
 
 const (
 	BlockDeviceService_CreateVolume_FullMethodName = "/temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService/CreateVolume"
+	BlockDeviceService_OpenVolume_FullMethodName   = "/temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService/OpenVolume"
+	BlockDeviceService_ReadBlocks_FullMethodName   = "/temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService/ReadBlocks"
+	BlockDeviceService_WriteBatch_FullMethodName   = "/temporal.server.chasm.lib.blockdevice.proto.v1.BlockDeviceService/WriteBatch"
 )
 
 // BlockDeviceServiceClient is the client API for BlockDeviceService service.
@@ -28,6 +31,9 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BlockDeviceServiceClient interface {
 	CreateVolume(ctx context.Context, in *CreateVolumeRequest, opts ...grpc.CallOption) (*CreateVolumeResponse, error)
+	OpenVolume(ctx context.Context, in *OpenVolumeRequest, opts ...grpc.CallOption) (*OpenVolumeResponse, error)
+	ReadBlocks(ctx context.Context, in *ReadBlocksRequest, opts ...grpc.CallOption) (*ReadBlocksResponse, error)
+	WriteBatch(ctx context.Context, in *WriteBatchRequest, opts ...grpc.CallOption) (*WriteBatchResponse, error)
 }
 
 type blockDeviceServiceClient struct {
@@ -47,11 +53,41 @@ func (c *blockDeviceServiceClient) CreateVolume(ctx context.Context, in *CreateV
 	return out, nil
 }
 
+func (c *blockDeviceServiceClient) OpenVolume(ctx context.Context, in *OpenVolumeRequest, opts ...grpc.CallOption) (*OpenVolumeResponse, error) {
+	out := new(OpenVolumeResponse)
+	err := c.cc.Invoke(ctx, BlockDeviceService_OpenVolume_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *blockDeviceServiceClient) ReadBlocks(ctx context.Context, in *ReadBlocksRequest, opts ...grpc.CallOption) (*ReadBlocksResponse, error) {
+	out := new(ReadBlocksResponse)
+	err := c.cc.Invoke(ctx, BlockDeviceService_ReadBlocks_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *blockDeviceServiceClient) WriteBatch(ctx context.Context, in *WriteBatchRequest, opts ...grpc.CallOption) (*WriteBatchResponse, error) {
+	out := new(WriteBatchResponse)
+	err := c.cc.Invoke(ctx, BlockDeviceService_WriteBatch_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BlockDeviceServiceServer is the server API for BlockDeviceService service.
 // All implementations must embed UnimplementedBlockDeviceServiceServer
 // for forward compatibility
 type BlockDeviceServiceServer interface {
 	CreateVolume(context.Context, *CreateVolumeRequest) (*CreateVolumeResponse, error)
+	OpenVolume(context.Context, *OpenVolumeRequest) (*OpenVolumeResponse, error)
+	ReadBlocks(context.Context, *ReadBlocksRequest) (*ReadBlocksResponse, error)
+	WriteBatch(context.Context, *WriteBatchRequest) (*WriteBatchResponse, error)
 	mustEmbedUnimplementedBlockDeviceServiceServer()
 }
 
@@ -61,6 +97,15 @@ type UnimplementedBlockDeviceServiceServer struct {
 
 func (UnimplementedBlockDeviceServiceServer) CreateVolume(context.Context, *CreateVolumeRequest) (*CreateVolumeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateVolume not implemented")
+}
+func (UnimplementedBlockDeviceServiceServer) OpenVolume(context.Context, *OpenVolumeRequest) (*OpenVolumeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method OpenVolume not implemented")
+}
+func (UnimplementedBlockDeviceServiceServer) ReadBlocks(context.Context, *ReadBlocksRequest) (*ReadBlocksResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadBlocks not implemented")
+}
+func (UnimplementedBlockDeviceServiceServer) WriteBatch(context.Context, *WriteBatchRequest) (*WriteBatchResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method WriteBatch not implemented")
 }
 func (UnimplementedBlockDeviceServiceServer) mustEmbedUnimplementedBlockDeviceServiceServer() {}
 
@@ -93,6 +138,60 @@ func _BlockDeviceService_CreateVolume_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BlockDeviceService_OpenVolume_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OpenVolumeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BlockDeviceServiceServer).OpenVolume(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BlockDeviceService_OpenVolume_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BlockDeviceServiceServer).OpenVolume(ctx, req.(*OpenVolumeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _BlockDeviceService_ReadBlocks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadBlocksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BlockDeviceServiceServer).ReadBlocks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BlockDeviceService_ReadBlocks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BlockDeviceServiceServer).ReadBlocks(ctx, req.(*ReadBlocksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _BlockDeviceService_WriteBatch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WriteBatchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BlockDeviceServiceServer).WriteBatch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BlockDeviceService_WriteBatch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BlockDeviceServiceServer).WriteBatch(ctx, req.(*WriteBatchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // BlockDeviceService_ServiceDesc is the grpc.ServiceDesc for BlockDeviceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -103,6 +202,18 @@ var BlockDeviceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateVolume",
 			Handler:    _BlockDeviceService_CreateVolume_Handler,
+		},
+		{
+			MethodName: "OpenVolume",
+			Handler:    _BlockDeviceService_OpenVolume_Handler,
+		},
+		{
+			MethodName: "ReadBlocks",
+			Handler:    _BlockDeviceService_ReadBlocks_Handler,
+		},
+		{
+			MethodName: "WriteBatch",
+			Handler:    _BlockDeviceService_WriteBatch_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

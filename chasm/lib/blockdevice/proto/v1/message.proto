@@ -15,3 +15,7 @@ message VolumeState {
     uint32 block_size_bytes = 2;
     uint64 size_bytes = 3;
 }
+
+message BlockState {
+    bytes data = 1;
+}
