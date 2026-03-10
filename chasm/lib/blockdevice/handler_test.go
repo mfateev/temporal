@@ -109,6 +109,19 @@ func TestValidateCreateVolumeRequest(t *testing.T) {
 		requireInvalidArgument(t, err)
 	})
 
+	t.Run("size must not exceed max", func(t *testing.T) {
+		_, err := validateCreateVolumeRequest(&blockdevicepb.CreateVolumeRequest{
+			NamespaceId: "namespace-id",
+			FrontendRequest: &workflowservice.CreateVolumeRequest{
+				VolumeId:  "volume-1",
+				SizeBytes: maxVolumeSizeBytes + int64(defaultBlockSizeBytes),
+				RequestId: "request-1",
+			},
+		})
+		require.Error(t, err)
+		requireInvalidArgument(t, err)
+	})
+
 	t.Run("valid request", func(t *testing.T) {
 		req, err := validateCreateVolumeRequest(&blockdevicepb.CreateVolumeRequest{
 			NamespaceId: "namespace-id",
@@ -413,6 +426,21 @@ func TestValidateBlockWrites(t *testing.T) {
 	}, emptyGeometryVolume)
 	require.Error(t, err)
 	requireInvalidArgument(t, err)
+
+	err = validateBlockWrites(&workflowservice.WriteBatchRequest{
+		VolumeId: "volume-1",
+		Writes: []*workflowservice.BlockWrite{
+			{
+				Lba:  0,
+				Data: make([]byte, defaultBlockSizeBytes),
+			},
+			{
+				Lba:  0,
+				Data: make([]byte, defaultBlockSizeBytes),
+			},
+		},
+	}, volume)
+	require.NoError(t, err)
 }
 
 func TestMapVolumeNotFoundError(t *testing.T) {
@@ -423,4 +451,15 @@ func TestMapVolumeNotFoundError(t *testing.T) {
 
 	other := serviceerror.NewInvalidArgument("bad request")
 	require.Same(t, other, mapVolumeNotFoundError(other, "volume-1"))
+}
+
+func TestConvertVolumeSizeBytes(t *testing.T) {
+	size, err := convertVolumeSizeBytes(1024)
+	require.NoError(t, err)
+	require.Equal(t, int64(1024), size)
+
+	_, err = convertVolumeSizeBytes(math.MaxInt64 + 1)
+	require.Error(t, err)
+	var internalErr *serviceerror.Internal
+	require.ErrorAs(t, err, &internalErr)
 }

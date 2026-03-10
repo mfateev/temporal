@@ -3,6 +3,7 @@ package blockdevice
 import (
 	"context"
 	"errors"
+	"math"
 
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
@@ -80,12 +81,15 @@ func (h *handler) OpenVolume(
 		ctx,
 		newVolumeRef(req.GetNamespaceId(), frontendReq.GetVolumeId()),
 		func(volume *Volume, _ chasm.Context, _ *blockdevicepb.OpenVolumeRequest) (*blockdevicepb.OpenVolumeResponse, error) {
+			sizeBytes, err := convertVolumeSizeBytes(volume.GetSizeBytes())
+			if err != nil {
+				return nil, err
+			}
 			// OpenVolume is metadata-only and intentionally does not require an active volume.
 			return &blockdevicepb.OpenVolumeResponse{
 				FrontendResponse: &workflowservice.OpenVolumeResponse{
-					VolumeId: frontendReq.GetVolumeId(),
-					// Public API uses signed integer fields; validated volume constraints keep these casts in range.
-					SizeBytes:      int64(volume.GetSizeBytes()),
+					VolumeId:       frontendReq.GetVolumeId(),
+					SizeBytes:      sizeBytes,
 					BlockSizeBytes: int32(volume.GetBlockSizeBytes()),
 				},
 			}, nil
@@ -117,9 +121,13 @@ func (h *handler) ReadBlocks(
 			if err := validateReadBlockRange(frontendReq, volume); err != nil {
 				return nil, err
 			}
+			data, err := volume.ReadBlocks(readCtx, frontendReq.GetStartLba(), frontendReq.GetBlockCount())
+			if err != nil {
+				return nil, serviceerror.NewInternalf("failed to read blocks: %v", err)
+			}
 			return &blockdevicepb.ReadBlocksResponse{
 				FrontendResponse: &workflowservice.ReadBlocksResponse{
-					Data: volume.ReadBlocks(readCtx, frontendReq.GetStartLba(), frontendReq.GetBlockCount()),
+					Data: data,
 				},
 			}, nil
 		},
@@ -341,4 +349,14 @@ func mapVolumeNotFoundError(err error, volumeID string) error {
 		return serviceerror.NewNotFoundf("volume %q not found", volumeID)
 	}
 	return err
+}
+
+func convertVolumeSizeBytes(sizeBytes uint64) (int64, error) {
+	if sizeBytes > math.MaxInt64 {
+		return 0, serviceerror.NewInternalf(
+			"stored size_bytes %d exceeds public API signed range",
+			sizeBytes,
+		)
+	}
+	return int64(sizeBytes), nil
 }

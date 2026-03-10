@@ -69,7 +69,7 @@ func TestVolumeLifecycleState(t *testing.T) {
 		status   blockdevicepb.VolumeStatus
 		expected chasm.LifecycleState
 	}{
-		{blockdevicepb.VOLUME_STATUS_UNSPECIFIED, chasm.LifecycleStateRunning},
+		{blockdevicepb.VOLUME_STATUS_UNSPECIFIED, chasm.LifecycleStateFailed},
 		{blockdevicepb.VOLUME_STATUS_ACTIVE, chasm.LifecycleStateRunning},
 		{blockdevicepb.VOLUME_STATUS_TERMINATED, chasm.LifecycleStateFailed},
 	}
@@ -119,10 +119,20 @@ func TestVolumeTerminate(t *testing.T) {
 			},
 		},
 	}
-	v := &Volume{VolumeState: &blockdevicepb.VolumeState{Status: blockdevicepb.VOLUME_STATUS_ACTIVE}}
+	v := &Volume{
+		VolumeState: &blockdevicepb.VolumeState{
+			Status:         blockdevicepb.VOLUME_STATUS_ACTIVE,
+			BlockSizeBytes: defaultBlockSizeBytes,
+			SizeBytes:      2 * defaultBlockSizeBytes,
+		},
+		Blocks: make(chasm.Map[uint64, *Block]),
+	}
+	v.WriteBlock(ctx, 0, bytes.Repeat([]byte{0xAB}, defaultBlockSizeBytes))
+	require.NotNil(t, v.Blocks)
 	_, err := v.Terminate(ctx, chasm.TerminateComponentRequest{})
 	require.NoError(t, err)
 	require.Equal(t, blockdevicepb.VOLUME_STATUS_TERMINATED, v.Status)
+	require.Nil(t, v.Blocks)
 }
 
 func TestVolumeReadWriteBlocks(t *testing.T) {
@@ -143,7 +153,8 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("unwritten blocks return zeros", func(t *testing.T) {
-		got := volume.ReadBlocks(readCtx, 0, 2)
+		got, err := volume.ReadBlocks(readCtx, 0, 2)
+		require.NoError(t, err)
 		require.Len(t, got, 2*defaultBlockSizeBytes)
 		require.Equal(t, make([]byte, 2*defaultBlockSizeBytes), got)
 	})
@@ -154,7 +165,8 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 		volume.WriteBlock(ctx, 1, firstBlock)
 		volume.WriteBlock(ctx, 2, secondBlock)
 
-		got := volume.ReadBlocks(readCtx, 1, 2)
+		got, err := volume.ReadBlocks(readCtx, 1, 2)
+		require.NoError(t, err)
 		require.Equal(t, append(firstBlock, secondBlock...), got)
 	})
 
@@ -164,7 +176,8 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 		volume.WriteBlock(ctx, 1, earlier)
 		volume.WriteBlock(ctx, 1, latest)
 
-		got := volume.ReadBlocks(readCtx, 1, 1)
+		got, err := volume.ReadBlocks(readCtx, 1, 1)
+		require.NoError(t, err)
 		require.Equal(t, latest, got)
 	})
 
@@ -180,7 +193,8 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 		zeroBlock := make([]byte, defaultBlockSizeBytes)
 		sparseVolume.WriteBlock(ctx, 2, written)
 
-		got := sparseVolume.ReadBlocks(readCtx, 1, 2)
+		got, err := sparseVolume.ReadBlocks(readCtx, 1, 2)
+		require.NoError(t, err)
 		require.Equal(t, append(zeroBlock, written...), got)
 	})
 
@@ -189,8 +203,46 @@ func TestVolumeReadWriteBlocks(t *testing.T) {
 		volume.WriteBlock(ctx, 3, input)
 		input[0] = 0x44
 
-		got := volume.ReadBlocks(readCtx, 3, 1)
+		got, err := volume.ReadBlocks(readCtx, 3, 1)
+		require.NoError(t, err)
 		require.Equal(t, byte(0x33), got[0])
+	})
+
+	t.Run("write heals missing block field value", func(t *testing.T) {
+		healingVolume, err := NewVolume(ctx, &workflowservice.CreateVolumeRequest{
+			VolumeId:       "vol-heal",
+			SizeBytes:      2 * defaultBlockSizeBytes,
+			BlockSizeBytes: defaultBlockSizeBytes,
+		})
+		require.NoError(t, err)
+		healingVolume.Blocks[0] = chasm.NewEmptyField[*Block]()
+
+		payload := bytes.Repeat([]byte{0x5A}, defaultBlockSizeBytes)
+		require.NotPanics(t, func() {
+			healingVolume.WriteBlock(ctx, 0, payload)
+		})
+
+		got, err := healingVolume.ReadBlocks(readCtx, 0, 1)
+		require.NoError(t, err)
+		require.Equal(t, payload, got)
+	})
+
+	t.Run("read fails on corrupted block length", func(t *testing.T) {
+		corruptedVolume, err := NewVolume(ctx, &workflowservice.CreateVolumeRequest{
+			VolumeId:       "vol-corrupt",
+			SizeBytes:      2 * defaultBlockSizeBytes,
+			BlockSizeBytes: defaultBlockSizeBytes,
+		})
+		require.NoError(t, err)
+		corruptedVolume.Blocks[0] = chasm.NewComponentField(ctx, &Block{
+			BlockState: &blockdevicepb.BlockState{
+				Data: []byte{0x01, 0x02},
+			},
+		})
+
+		_, err = corruptedVolume.ReadBlocks(readCtx, 0, 1)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "block data length mismatch")
 	})
 }
 

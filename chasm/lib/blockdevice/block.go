@@ -11,6 +11,9 @@ type Block struct {
 	Volume chasm.ParentPtr[*Volume]
 }
 
-func (b *Block) LifecycleState(_ chasm.Context) chasm.LifecycleState {
+func (b *Block) LifecycleState(ctx chasm.Context) chasm.LifecycleState {
+	if v, ok := b.Volume.TryGet(ctx); ok && v != nil && v.GetStatus() == blockdevicepb.VOLUME_STATUS_TERMINATED {
+		return chasm.LifecycleStateFailed
+	}
 	return chasm.LifecycleStateRunning
 }

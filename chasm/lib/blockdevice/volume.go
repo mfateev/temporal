@@ -10,6 +10,7 @@ import (
 )
 
 const defaultBlockSizeBytes = 4096
+const maxVolumeSizeBytes = int64(1 << 50) // 1 PiB
 
 type Volume struct {
 	chasm.UnimplementedComponent
@@ -21,10 +22,14 @@ var _ chasm.RootComponent = (*Volume)(nil)
 var _ chasm.StateMachine[blockdevicepb.VolumeStatus] = (*Volume)(nil)
 
 func (v *Volume) LifecycleState(_ chasm.Context) chasm.LifecycleState {
-	if v.Status == blockdevicepb.VOLUME_STATUS_TERMINATED {
+	switch v.Status {
+	case blockdevicepb.VOLUME_STATUS_ACTIVE:
+		return chasm.LifecycleStateRunning
+	case blockdevicepb.VOLUME_STATUS_TERMINATED:
+		return chasm.LifecycleStateFailed
+	default:
 		return chasm.LifecycleStateFailed
 	}
-	return chasm.LifecycleStateRunning
 }
 
 func (v *Volume) Terminate(
@@ -75,6 +80,9 @@ func validateVolumeGeometry(sizeBytes int64, blockSizeBytes uint32) error {
 	if sizeBytes <= 0 {
 		return errors.New("size_bytes must be > 0")
 	}
+	if sizeBytes > maxVolumeSizeBytes {
+		return fmt.Errorf("size_bytes exceeds maximum supported value %d", maxVolumeSizeBytes)
+	}
 	if blockSizeBytes == 0 {
 		return errors.New("block_size_bytes must be > 0")
 	}
@@ -97,7 +105,7 @@ func (v *Volume) maxLBA() (uint64, bool) {
 	return blockCount - 1, true
 }
 
-func (v *Volume) ReadBlocks(ctx chasm.Context, startLBA uint64, blockCount uint32) []byte {
+func (v *Volume) ReadBlocks(ctx chasm.Context, startLBA uint64, blockCount uint32) ([]byte, error) {
 	blockSize := int(v.GetBlockSizeBytes())
 	buf := make([]byte, int(blockCount)*blockSize)
 
@@ -111,12 +119,20 @@ func (v *Volume) ReadBlocks(ctx chasm.Context, startLBA uint64, blockCount uint3
 		if !ok || block == nil {
 			continue
 		}
+		if len(block.GetData()) != blockSize {
+			return nil, fmt.Errorf(
+				"block data length mismatch at lba %d: got %d bytes want %d",
+				lba,
+				len(block.GetData()),
+				blockSize,
+			)
+		}
 
 		offset := int(i) * blockSize
 		copy(buf[offset:offset+blockSize], block.GetData())
 	}
 
-	return buf
+	return buf, nil
 }
 
 func (v *Volume) WriteBlock(ctx chasm.MutableContext, lba uint64, data []byte) {
@@ -127,12 +143,13 @@ func (v *Volume) WriteBlock(ctx chasm.MutableContext, lba uint64, data []byte) {
 	clonedData := append([]byte(nil), data...)
 
 	if blockField, ok := v.Blocks[lba]; ok {
-		block := blockField.Get(ctx)
-		if block.BlockState == nil {
-			block.BlockState = &blockdevicepb.BlockState{}
+		if block, ok := blockField.TryGet(ctx); ok && block != nil {
+			if block.BlockState == nil {
+				block.BlockState = &blockdevicepb.BlockState{}
+			}
+			block.Data = clonedData
+			return
 		}
-		block.Data = clonedData
-		return
 	}
 
 	v.Blocks[lba] = chasm.NewComponentField(ctx, &Block{
