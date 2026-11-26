@@ -18,6 +18,7 @@ import (
 	"go.temporal.io/server/common/log/tag"
 	"go.temporal.io/server/common/payloads"
 	"go.temporal.io/server/common/testing/parallelsuite"
+	"go.temporal.io/server/common/testing/taskpoller"
 	"go.temporal.io/server/tests/testcore"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -483,6 +484,81 @@ func (s *CancelWorkflowSuite) TestRequestCancelWorkflowCommandExecution_TargetNo
 	// Finish execution
 	_, err = poller.PollAndProcessWorkflowTask(testcore.WithDumpHistory)
 	env.Logger.Info("PollAndProcessWorkflowTask", tag.Error(err))
+	s.NoError(err)
+}
+
+func (s *CancelWorkflowSuite) TestCancelExistingChildAfterStartingSameIDInDifferentNamespace() {
+	env := testcore.NewEnv(s.T(),
+		testcore.WithDedicatedCluster(),
+		testcore.WithDynamicConfig(dynamicconfig.EnableCrossNamespaceCommands, true),
+	)
+	parent := env.Tv().Sub("parent")
+	child := env.Tv().Sub("child")
+
+	_, err := env.FrontendClient().StartWorkflowExecution(s.Context(), &workflowservice.StartWorkflowExecutionRequest{
+		RequestId:           parent.RequestID(),
+		Namespace:           env.Namespace().String(),
+		WorkflowId:          parent.WorkflowID(),
+		WorkflowType:        parent.WorkflowType(),
+		TaskQueue:           parent.TaskQueue(),
+		WorkflowRunTimeout:  durationpb.New(time.Minute),
+		WorkflowTaskTimeout: durationpb.New(10 * time.Second),
+	})
+	s.NoError(err)
+
+	poller := taskpoller.New(s.T(), env.FrontendClient(), env.Namespace().String())
+	_, err = poller.PollAndHandleWorkflowTask(parent,
+		func(*workflowservice.PollWorkflowTaskQueueResponse) (*workflowservice.RespondWorkflowTaskCompletedRequest, error) {
+			return &workflowservice.RespondWorkflowTaskCompletedRequest{
+				Commands: []*commandpb.Command{{
+					CommandType: enumspb.COMMAND_TYPE_START_CHILD_WORKFLOW_EXECUTION,
+					Attributes: &commandpb.Command_StartChildWorkflowExecutionCommandAttributes{
+						StartChildWorkflowExecutionCommandAttributes: &commandpb.StartChildWorkflowExecutionCommandAttributes{
+							Namespace:    env.Namespace().String(),
+							WorkflowId:   child.WorkflowID(),
+							WorkflowType: child.WorkflowType(),
+							TaskQueue:    child.TaskQueue(),
+						},
+					},
+				}},
+			}, nil
+		}, taskpoller.WithContext(s.Context()))
+	s.NoError(err)
+
+	_, err = poller.PollAndHandleWorkflowTask(parent,
+		func(task *workflowservice.PollWorkflowTaskQueueResponse) (*workflowservice.RespondWorkflowTaskCompletedRequest, error) {
+			started := false
+			for _, event := range task.GetHistory().GetEvents() {
+				if event.GetEventType() == enumspb.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_STARTED {
+					started = true
+					break
+				}
+			}
+			s.True(started, "the child in the parent namespace must start before cancellation")
+
+			return &workflowservice.RespondWorkflowTaskCompletedRequest{
+				Commands: []*commandpb.Command{{
+					CommandType: enumspb.COMMAND_TYPE_START_CHILD_WORKFLOW_EXECUTION,
+					Attributes: &commandpb.Command_StartChildWorkflowExecutionCommandAttributes{
+						StartChildWorkflowExecutionCommandAttributes: &commandpb.StartChildWorkflowExecutionCommandAttributes{
+							Namespace:    env.ExternalNamespace().String(),
+							WorkflowId:   child.WorkflowID(),
+							WorkflowType: child.WorkflowType(),
+							TaskQueue:    child.TaskQueue(),
+						},
+					},
+				}, {
+					CommandType: enumspb.COMMAND_TYPE_REQUEST_CANCEL_EXTERNAL_WORKFLOW_EXECUTION,
+					Attributes: &commandpb.Command_RequestCancelExternalWorkflowExecutionCommandAttributes{
+						RequestCancelExternalWorkflowExecutionCommandAttributes: &commandpb.RequestCancelExternalWorkflowExecutionCommandAttributes{
+							Namespace:         env.Namespace().String(),
+							WorkflowId:        child.WorkflowID(),
+							ChildWorkflowOnly: true,
+						},
+					},
+				}},
+			}, nil
+		}, taskpoller.WithContext(s.Context()))
 	s.NoError(err)
 }
 
