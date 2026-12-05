@@ -1068,3 +1068,217 @@ func (s *contextSuite) TestTaskCompletionBuffer_OrderedPageContents() {
 	withCommands.Commands = intermediatePage(0, "legacy").Commands
 	s.ErrorAs(s.workflowContext.AppendTaskCompletionPage(10, 1, withCommands), &invalidArgument)
 }
+
+func progressMarker(name string) *workflowservice.WorkflowProgressItem {
+	return &workflowservice.WorkflowProgressItem{
+		Value: &workflowservice.WorkflowProgressItem_Command{Command: &commandpb.Command{
+			CommandType: enumspb.COMMAND_TYPE_START_TIMER,
+			Attributes: &commandpb.Command_StartTimerCommandAttributes{
+				StartTimerCommandAttributes: &commandpb.StartTimerCommandAttributes{TimerId: name},
+			},
+		}},
+	}
+}
+
+func progressIntermediatePage(pageNumber int32, expectedNextEventID int64, name string) *workflowservice.CommitWorkflowProgressRequest {
+	return &workflowservice.CommitWorkflowProgressRequest{
+		IntermediatePage:    true,
+		PageNumber:          pageNumber,
+		ExpectedNextEventId: expectedNextEventID,
+		Items:               []*workflowservice.WorkflowProgressItem{progressMarker(name)},
+	}
+}
+
+func progressFinalPage(pageNumber int32, expectedNextEventID int64) *workflowservice.CommitWorkflowProgressRequest {
+	return &workflowservice.CommitWorkflowProgressRequest{
+		PageNumber:          pageNumber,
+		ExpectedNextEventId: expectedNextEventID,
+	}
+}
+
+// TestWorkflowProgressBuffer_PagesMerge verifies that progress pages are buffered with
+// their size accounted, merged in page order, and keep their reservation until released.
+func (s *contextSuite) TestWorkflowProgressBuffer_PagesMerge() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+
+	page1 := progressIntermediatePage(1, 20, "p1")
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, page1))
+	page0 := progressIntermediatePage(0, 20, "p0")
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, page0))
+	// A resent page keeps the first write.
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "resent")))
+	expectedSize := int64(proto.Size(page0.Items[0]) + proto.Size(page1.Items[0]))
+	s.Equal(expectedSize, budget.Used())
+
+	items, release, err := s.workflowContext.GetMergedWorkflowProgressPages(10, 1, progressFinalPage(2, 20))
+	s.NoError(err)
+	s.Len(items, 2)
+	s.Equal("p0", items[0].GetCommand().GetStartTimerCommandAttributes().GetTimerId())
+	s.Equal("p1", items[1].GetCommand().GetStartTimerCommandAttributes().GetTimerId())
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(expectedSize, budget.Used())
+	release()
+	s.Equal(int64(0), budget.Used())
+}
+
+// TestWorkflowProgressBuffer_Identity verifies that a progress buffer belongs to one
+// initiating activity attempt and expected next event ID.
+func (s *contextSuite) TestWorkflowProgressBuffer_Identity() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+	var bufferLost *serviceerror.WorkflowTaskCompletionBufferLost
+
+	for name, final := range map[string]struct {
+		schedID int64
+		attempt int32
+		request *workflowservice.CommitWorkflowProgressRequest
+	}{
+		"other activity":            {schedID: 11, attempt: 1, request: progressFinalPage(1, 20)},
+		"other attempt":             {schedID: 10, attempt: 2, request: progressFinalPage(1, 20)},
+		"other expected next event": {schedID: 10, attempt: 1, request: progressFinalPage(1, 21)},
+	} {
+		s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "p0")), name)
+		_, release, err := s.workflowContext.GetMergedWorkflowProgressPages(final.schedID, final.attempt, final.request)
+		s.ErrorAs(err, &bufferLost, name)
+		s.Nil(release, name)
+		s.Nil(s.workflowContext.taskCompletionBuffer, name)
+		s.Equal(int64(0), budget.Used(), name)
+	}
+
+	// A page for another expected next event ID drops the stale buffer.
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "stale")))
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 21, "fresh")))
+	items, release, err := s.workflowContext.GetMergedWorkflowProgressPages(10, 1, progressFinalPage(1, 21))
+	s.NoError(err)
+	s.Len(items, 1)
+	s.Equal("fresh", items[0].GetCommand().GetStartTimerCommandAttributes().GetTimerId())
+	release()
+	s.Equal(int64(0), budget.Used())
+}
+
+// TestWorkflowProgressBuffer_GapDetection verifies that a missing progress page is
+// reported as buffer lost.
+func (s *contextSuite) TestWorkflowProgressBuffer_GapDetection() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "p0")))
+	_, _, err := s.workflowContext.GetMergedWorkflowProgressPages(10, 1, progressFinalPage(2, 20))
+	var bufferLost *serviceerror.WorkflowTaskCompletionBufferLost
+	s.ErrorAs(err, &bufferLost)
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+}
+
+// TestWorkflowProgressBuffer_DoesNotMergeWithWorkflowTaskPages verifies that workflow
+// task completion pages and progress pages with the same numeric identifiers never
+// merge: each kind treats the other's buffer as stale.
+func (s *contextSuite) TestWorkflowProgressBuffer_DoesNotMergeWithWorkflowTaskPages() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+	var bufferLost *serviceerror.WorkflowTaskCompletionBufferLost
+
+	// Workflow task pages, then a progress final page.
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, intermediatePage(0, "wft")))
+	_, _, err := s.workflowContext.GetMergedWorkflowProgressPages(10, 1, progressFinalPage(1, 1))
+	s.ErrorAs(err, &bufferLost)
+	s.Equal(int64(0), budget.Used())
+
+	// Progress pages, then a workflow task final page.
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 1, "progress")))
+	_, _, err = s.workflowContext.GetMergedTaskCompletionPages(10, 1, finalPage(1, nil))
+	s.ErrorAs(err, &bufferLost)
+	s.Equal(int64(0), budget.Used())
+
+	// Interleaved pages replace each other instead of joining.
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, intermediatePage(0, "wft")))
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(1, 1, "progress")))
+	_, _, err = s.workflowContext.GetMergedWorkflowProgressPages(10, 1, progressFinalPage(2, 1))
+	s.ErrorAs(err, &bufferLost, "page 0 was a workflow task page and must not count for progress")
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 1, "progress")))
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, intermediatePage(1, "wft")))
+	_, _, err = s.workflowContext.GetMergedTaskCompletionPages(10, 1, finalPage(2, nil))
+	s.ErrorAs(err, &bufferLost, "page 0 was a progress page and must not count for the workflow task")
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), budget.Used())
+}
+
+// TestWorkflowProgressBuffer_PerWorkflowCap verifies the per-workflow limit applies to
+// progress pages and releases the budget.
+func (s *contextSuite) TestWorkflowProgressBuffer_PerWorkflowCap() {
+	s.setTaskCompletionBufferSizeLimit(1)
+	s.workflowContext.paginationLimiter = limiter.NewKeyedBytesLimiter()
+
+	err := s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "big"))
+	s.ErrorIs(err, ErrTaskCompletionBufferSizeExceeded)
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), s.workflowContext.paginationLimiter.Used())
+}
+
+// TestWorkflowProgressBuffer_ProcessLimit verifies the process-wide limit applies to
+// progress pages.
+func (s *contextSuite) TestWorkflowProgressBuffer_ProcessLimit() {
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+	s.setTaskCompletionBufferSizeLimit(0)
+	processLimit := int64(s.workflowContext.config.WorkflowTaskCompletionBufferTotalSizeLimit())
+	ok, _ := budget.TryReserve("filler", processLimit, 0, 0)
+	s.True(ok)
+
+	err := s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "p0"))
+	var bufferLost *serviceerror.WorkflowTaskCompletionBufferLost
+	s.ErrorAs(err, &bufferLost)
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(processLimit, budget.Used())
+}
+
+// TestWorkflowProgressBuffer_PageValidation verifies page number and content checks.
+func (s *contextSuite) TestWorkflowProgressBuffer_PageValidation() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	var invalidArgument *serviceerror.InvalidArgument
+
+	empty := progressIntermediatePage(0, 20, "p0")
+	empty.Items = nil
+	s.ErrorAs(s.workflowContext.AppendWorkflowProgressPage(10, 1, empty), &invalidArgument)
+	s.ErrorAs(s.workflowContext.AppendWorkflowProgressPage(10, 1,
+		progressIntermediatePage(maxWorkflowTaskCompletionPages, 20, "too-many")), &invalidArgument)
+	s.ErrorAs(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 0, "no-cursor")), &invalidArgument)
+	_, _, err := s.workflowContext.GetMergedWorkflowProgressPages(10, 1, progressFinalPage(0, 20))
+	s.ErrorAs(err, &invalidArgument)
+}
+
+// TestWorkflowProgressBuffer_ReconcileOnHistoryAdvance verifies that a persisted
+// transaction keeps a progress buffer only while history is still at the batch's
+// expected next event ID.
+func (s *contextSuite) TestWorkflowProgressBuffer_ReconcileOnHistoryAdvance() {
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+	s.workflowContext.config.WorkflowTaskCompletionBufferSizeLimit = func(string) int { return 0 }
+	nextEventID := int64(20)
+	mockMutableState := historyi.NewMockMutableState(gomock.NewController(s.T()))
+	mockMutableState.EXPECT().GetNamespaceEntry().Return(tests.LocalNamespaceEntry).AnyTimes()
+	mockMutableState.EXPECT().GetNextEventID().DoAndReturn(func() int64 { return nextEventID }).AnyTimes()
+	hasBufferedEvents := false
+	mockMutableState.EXPECT().HasBufferedEvents().DoAndReturn(func() bool { return hasBufferedEvents }).AnyTimes()
+	mockMutableState.EXPECT().GetQueryRegistry().Return(NewQueryRegistry()).AnyTimes()
+	mockMutableState.EXPECT().RemoveSpeculativeWorkflowTaskTimeoutTask().AnyTimes()
+	s.workflowContext.MutableState = mockMutableState
+
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 20, "p0")))
+	// A transaction that writes no events (e.g. a heartbeat) keeps the buffer.
+	s.workflowContext.reconcileTaskCompletionBuffer()
+	s.NotNil(s.workflowContext.taskCompletionBuffer)
+
+	nextEventID = 21
+	s.workflowContext.reconcileTaskCompletionBuffer()
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), budget.Used())
+
+	// Buffered events flushed by the transaction move history too.
+	s.NoError(s.workflowContext.AppendWorkflowProgressPage(10, 1, progressIntermediatePage(0, 21, "p0")))
+	hasBufferedEvents = true
+	s.workflowContext.reconcileTaskCompletionBuffer()
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), budget.Used())
+}

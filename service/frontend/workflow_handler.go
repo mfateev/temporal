@@ -1759,6 +1759,12 @@ func (wh *WorkflowHandler) CommitWorkflowProgress(
 	if wh.config.EnableWorkflowProgressCommit == nil || !wh.config.EnableWorkflowProgressCommit(namespaceEntry.Name().String()) {
 		return nil, serviceerror.NewFailedPrecondition("workflow progress commits are disabled for this namespace")
 	}
+	if (request.GetIntermediatePage() || request.GetPageNumber() != 0) &&
+		(wh.config.EnableWorkflowTaskCompletionPagination == nil ||
+			!wh.config.EnableWorkflowTaskCompletionPagination(namespaceEntry.Name().String())) {
+		return nil, serviceerror.NewFailedPreconditionf(
+			"workflow task completion pagination is disabled for this namespace %s", namespaceEntry.Name().String())
+	}
 	if len(token.GetComponentRef()) > 0 {
 		return nil, serviceerror.NewInvalidArgument("workflow progress requires a workflow activity")
 	}

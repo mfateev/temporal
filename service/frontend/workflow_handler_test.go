@@ -4925,6 +4925,43 @@ func (s *WorkflowHandlerSuite) TestCommitWorkflowProgress_DisabledForNamespace()
 	s.ErrorAs(err, &disabled)
 }
 
+func (s *WorkflowHandlerSuite) TestCommitWorkflowProgress_PaginationDisabledForNamespace() {
+	config := s.newConfig()
+	config.EnableWorkflowProgressCommit = func(string) bool { return true }
+	config.EnableWorkflowTaskCompletionPagination = func(name string) bool { return name == "another-namespace" }
+	wh := s.getWorkflowHandler(config)
+	ns := namespace.NewLocalNamespaceForTest(
+		&persistencespb.NamespaceInfo{Id: s.testNamespaceID.String(), Name: s.testNamespace.String()},
+		&persistencespb.NamespaceConfig{Retention: timestamp.DurationFromDays(1)},
+		cluster.TestCurrentClusterName,
+	)
+	s.mockNamespaceCache.EXPECT().GetNamespaceByID(s.testNamespaceID).Return(ns, nil).Times(2)
+	token, err := s.tokenSerializer.Serialize(&tokenspb.Task{
+		NamespaceId: s.testNamespaceID.String(), WorkflowId: "WORKFLOW_ID", RunId: "RUN_ID",
+		ScheduledEventId: 5, Attempt: 1,
+	})
+	s.NoError(err)
+
+	// The strict gomock controller fails the test if a page reaches the history client.
+	for _, request := range []*workflowservice.CommitWorkflowProgressRequest{
+		{
+			Namespace: s.testNamespace.String(), ActivityTaskToken: token, Identity: "local-worker",
+			ExpectedNextEventId: 6, IntermediatePage: true,
+			Items: []*workflowservice.WorkflowProgressItem{{}},
+		},
+		{
+			Namespace: s.testNamespace.String(), ActivityTaskToken: token, Identity: "local-worker",
+			ExpectedNextEventId: 6, TimeAnchorEventId: 3, PageNumber: 1,
+			ActivityOutcome: &workflowservice.CommitWorkflowProgressRequest_CompletedResult{CompletedResult: payloads.EncodeString("done")},
+		},
+	} {
+		_, err = wh.CommitWorkflowProgress(context.Background(), request)
+		var disabled *serviceerror.FailedPrecondition
+		s.ErrorAs(err, &disabled)
+		s.ErrorContains(err, "pagination is disabled")
+	}
+}
+
 func (s *WorkflowHandlerSuite) newConfig() *Config {
 	return NewConfig(dc.NewNoopCollection(), numHistoryShards)
 }

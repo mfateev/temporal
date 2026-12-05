@@ -152,5 +152,16 @@ type (
 		// success the buffer's bytes stay reserved in the pagination limiter until the
 		// caller invokes the returned release func after the transaction is persisted.
 		GetMergedTaskCompletionPages(schedID int64, attempt int32, request *workflowservice.RespondWorkflowTaskCompletedRequest) (MergedTaskCompletionPages, func(), error)
+		// AppendWorkflowProgressPage buffers an intermediate CommitWorkflowProgress page,
+		// keyed by page number. Progress pages share the context's completion buffer
+		// with workflow task completion pages but are identified by the initiating
+		// activity attempt and expected next event ID, so the two never merge; a
+		// buffer for another identity is stale and dropped.
+		AppendWorkflowProgressPage(schedID int64, attempt int32, request *workflowservice.CommitWorkflowProgressRequest) error
+		// GetMergedWorkflowProgressPages returns the items of the buffered intermediate
+		// progress pages (0..finalPageNumber-1) in order and clears the buffer. On
+		// success the buffer's bytes stay reserved in the pagination limiter until the
+		// caller invokes the returned release func after the transaction is persisted.
+		GetMergedWorkflowProgressPages(schedID int64, attempt int32, request *workflowservice.CommitWorkflowProgressRequest) ([]*workflowservice.WorkflowProgressItem, func(), error)
 	}
 )

@@ -129,6 +129,36 @@ func (mr *MockWorkflowContextMockRecorder) GetArchetypeID() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetArchetypeID", reflect.TypeOf((*MockWorkflowContext)(nil).GetArchetypeID))
 }
 
+// AppendWorkflowProgressPage mocks base method.
+func (m *MockWorkflowContext) AppendWorkflowProgressPage(schedID int64, attempt int32, request *workflowservice.CommitWorkflowProgressRequest) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AppendWorkflowProgressPage", schedID, attempt, request)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// AppendWorkflowProgressPage indicates an expected call of AppendWorkflowProgressPage.
+func (mr *MockWorkflowContextMockRecorder) AppendWorkflowProgressPage(schedID, attempt, request any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AppendWorkflowProgressPage", reflect.TypeOf((*MockWorkflowContext)(nil).AppendWorkflowProgressPage), schedID, attempt, request)
+}
+
+// GetMergedWorkflowProgressPages mocks base method.
+func (m *MockWorkflowContext) GetMergedWorkflowProgressPages(schedID int64, attempt int32, request *workflowservice.CommitWorkflowProgressRequest) ([]*workflowservice.WorkflowProgressItem, func(), error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetMergedWorkflowProgressPages", schedID, attempt, request)
+	ret0, _ := ret[0].([]*workflowservice.WorkflowProgressItem)
+	ret1, _ := ret[1].(func())
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// GetMergedWorkflowProgressPages indicates an expected call of GetMergedWorkflowProgressPages.
+func (mr *MockWorkflowContextMockRecorder) GetMergedWorkflowProgressPages(schedID, attempt, request any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMergedWorkflowProgressPages", reflect.TypeOf((*MockWorkflowContext)(nil).GetMergedWorkflowProgressPages), schedID, attempt, request)
+}
+
 // GetMergedTaskCompletionPages mocks base method.
 func (m *MockWorkflowContext) GetMergedTaskCompletionPages(schedID int64, attempt int32, request *workflowservice.RespondWorkflowTaskCompletedRequest) (MergedTaskCompletionPages, func(), error) {
 	m.ctrl.T.Helper()

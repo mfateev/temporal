@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -70,12 +71,32 @@ type (
 		version int64 // failover version
 	}
 
+	// workflowProgressIdentity identifies a specific paginated CommitWorkflowProgress
+	// batch: the initiating activity attempt and the history position it was built on
+	workflowProgressIdentity struct {
+		schedID             int64 // initiating activity scheduled event ID
+		attempt             int32 // initiating activity attempt
+		expectedNextEventID int64 // next event ID the batch is conditional on
+	}
+
+	// taskCompletionBufferKind tells which request a TaskCompletionBuffer collects pages for
+	taskCompletionBufferKind int
+
+	// taskCompletionBufferIdentity identifies the completion a TaskCompletionBuffer
+	// belongs to. The kind keeps workflow task completion pages and workflow progress
+	// pages apart even when their numeric identifiers coincide.
+	taskCompletionBufferIdentity struct {
+		kind         taskCompletionBufferKind
+		workflowTask workflowTaskIdentity     // set for taskCompletionBufferKindWorkflowTask
+		progress     workflowProgressIdentity // set for taskCompletionBufferKindWorkflowProgress
+	}
+
 	// TaskCompletionBuffer holds the intermediate pages of a single in-progress
-	// pagination of RespondWorkflowTaskCompleted requests.
+	// pagination of RespondWorkflowTaskCompleted or CommitWorkflowProgress requests.
 	TaskCompletionBuffer struct {
 		pages     map[int32]taskCompletionPage // page_number (0-based) -> page contents
 		totalSize int64                        // cumulative size of buffered pages
-		identity  workflowTaskIdentity         // the workflow task this buffer belongs to
+		identity  taskCompletionBufferIdentity // the completion this buffer belongs to
 		namespace string                       // namespace name
 		// format is the workflow history format shared by every buffered page. Legacy
 		// pages carry commands, ordered pages (COMMANDS_AND_EVENTS, EVENT_DRIVEN) carry
@@ -88,6 +109,7 @@ type (
 	taskCompletionPage struct {
 		commands          []*commandpb.Command
 		commandsAndEvents []*workflowservice.WorkflowTaskCommandOrEvent
+		progressItems     []*workflowservice.WorkflowProgressItem
 	}
 
 	// TestHookUpdateExecutionRequest is passed only to the test-only
@@ -117,6 +139,26 @@ type (
 )
 
 var _ historyi.WorkflowContext = (*ContextImpl)(nil)
+
+const (
+	taskCompletionBufferKindWorkflowTask taskCompletionBufferKind = iota + 1
+	taskCompletionBufferKindWorkflowProgress
+)
+
+func workflowTaskBufferIdentity(identity workflowTaskIdentity) taskCompletionBufferIdentity {
+	return taskCompletionBufferIdentity{kind: taskCompletionBufferKindWorkflowTask, workflowTask: identity}
+}
+
+func workflowProgressBufferIdentity(schedID int64, attempt int32, expectedNextEventID int64) taskCompletionBufferIdentity {
+	return taskCompletionBufferIdentity{
+		kind: taskCompletionBufferKindWorkflowProgress,
+		progress: workflowProgressIdentity{
+			schedID:             schedID,
+			attempt:             attempt,
+			expectedNextEventID: expectedNextEventID,
+		},
+	}
+}
 
 // maxWorkflowTaskCompletionPages is the maximum number of pages that can be buffered.
 // This is a safety limit to prevent corrupted requests.
@@ -245,17 +287,33 @@ func (c *ContextImpl) startedWorkflowTaskIdentity() workflowTaskIdentity {
 	}
 }
 
-// reconcileTaskCompletionBuffer drops the buffer its workflow task is not current.
-// Intermediate pages are acknowledged without persisting, so any persisted
-// transaction other than the final page completion means the buffered workflow
-// task is no longer in flight (timed out, failed, completed, or the workflow
-// closed) and its buffer can never be consumed
+// reconcileTaskCompletionBuffer drops the buffer if the completion it belongs to can
+// no longer be committed. Intermediate pages are acknowledged without persisting, so
+// any persisted transaction other than the final page completion means:
+//   - for a workflow task buffer, that the buffered workflow task is no longer in
+//     flight (timed out, failed, completed, or the workflow closed) if it isn't the
+//     started workflow task anymore;
+//   - for a workflow progress buffer, that the batch is stale once history moved
+//     (or is about to move, through buffered events) past the next event ID the
+//     batch is conditional on.
+//
+// Such a buffer can never be consumed.
 func (c *ContextImpl) reconcileTaskCompletionBuffer() {
 	if c.taskCompletionBuffer == nil || c.MutableState == nil {
 		return
 	}
-	if c.startedWorkflowTaskIdentity() != c.taskCompletionBuffer.identity {
-		c.clearTaskCompletionBuffer()
+	identity := c.taskCompletionBuffer.identity
+	switch identity.kind {
+	case taskCompletionBufferKindWorkflowProgress:
+		// Buffered events are flushed by the transaction and move history as well.
+		if c.MutableState.GetNextEventID() != identity.progress.expectedNextEventID ||
+			c.MutableState.HasBufferedEvents() {
+			c.clearTaskCompletionBuffer()
+		}
+	default:
+		if workflowTaskBufferIdentity(c.startedWorkflowTaskIdentity()) != identity {
+			c.clearTaskCompletionBuffer()
+		}
 	}
 }
 
@@ -277,11 +335,10 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 	nsName := c.MutableState.GetNamespaceEntry().Name().String()
 	// The request's token supplies schedID/attempt; the version comes from the started
 	// workflow task
-	identity := workflowTaskIdentity{schedID: schedID, attempt: attempt, version: c.startedWorkflowTaskIdentity().version}
-	// a buffer for a different workflow task is stale, clear it
-	if c.taskCompletionBuffer != nil && c.taskCompletionBuffer.identity != identity {
-		c.clearTaskCompletionBuffer()
-	}
+	identity := workflowTaskBufferIdentity(workflowTaskIdentity{
+		schedID: schedID, attempt: attempt, version: c.startedWorkflowTaskIdentity().version,
+	})
+	c.dropStaleTaskCompletionBuffer(identity)
 	format := taskCompletionPageFormat(request)
 	// All pages of one completion must use the same history format, the merge can't
 	// join legacy commands with ordered items
@@ -292,6 +349,60 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 			"workflow task completion page %d uses history format %v but earlier pages use %v",
 			request.GetPageNumber(), format, bufferedFormat)
 	}
+	return c.bufferTaskCompletionPage(identity, nsName, format, request.GetPageNumber(), taskCompletionPage{
+		commands:          request.GetCommands(),
+		commandsAndEvents: request.GetCommandsAndEvents(),
+	}, taskCompletionPageBytes(request))
+}
+
+// AppendWorkflowProgressPage buffers the items of an intermediate
+// CommitWorkflowProgress page. The buffer is keyed by the initiating activity
+// attempt and the expected next event ID, so it never merges with workflow task
+// completion pages or with a progress batch built on another history position.
+func (c *ContextImpl) AppendWorkflowProgressPage(
+	schedID int64,
+	attempt int32,
+	request *workflowservice.CommitWorkflowProgressRequest,
+) error {
+	if !request.GetIntermediatePage() {
+		return serviceerror.NewInternal(
+			"AppendWorkflowProgressPage: expected intermediate page")
+	}
+	if err := validateProgressPageRequest(request); err != nil {
+		c.clearTaskCompletionBuffer()
+		return err
+	}
+	identity := workflowProgressBufferIdentity(schedID, attempt, request.GetExpectedNextEventId())
+	c.dropStaleTaskCompletionBuffer(identity)
+	return c.bufferTaskCompletionPage(
+		identity,
+		c.MutableState.GetNamespaceEntry().Name().String(),
+		enumspb.WORKFLOW_HISTORY_FORMAT_EVENT_DRIVEN,
+		request.GetPageNumber(),
+		taskCompletionPage{progressItems: request.GetItems()},
+		workflowProgressPageBytes(request),
+	)
+}
+
+// dropStaleTaskCompletionBuffer clears the buffer if it belongs to a different
+// completion than identity
+func (c *ContextImpl) dropStaleTaskCompletionBuffer(identity taskCompletionBufferIdentity) {
+	if c.taskCompletionBuffer != nil && c.taskCompletionBuffer.identity != identity {
+		c.clearTaskCompletionBuffer()
+	}
+}
+
+// bufferTaskCompletionPage stores one intermediate page under identity, enforcing the
+// per-workflow, per-namespace and process-wide buffer limits. The caller has already
+// dropped a buffer that belongs to a different identity.
+func (c *ContextImpl) bufferTaskCompletionPage(
+	identity taskCompletionBufferIdentity,
+	nsName string,
+	format enumspb.WorkflowHistoryFormat,
+	pageNumber int32,
+	page taskCompletionPage,
+	pageBytes int64,
+) error {
 	newPagination := c.taskCompletionBuffer == nil
 	if newPagination {
 		c.taskCompletionBuffer = &TaskCompletionBuffer{
@@ -302,11 +413,9 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 		}
 	}
 	// Keep existing page if it is already buffered
-	if _, ok := c.taskCompletionBuffer.pages[request.GetPageNumber()]; ok {
+	if _, ok := c.taskCompletionBuffer.pages[pageNumber]; ok {
 		return nil
 	}
-
-	pageBytes := taskCompletionPageBytes(request)
 
 	// Apply per-workflow task limit
 	perWorkflowLimitBytes := int64(c.config.WorkflowTaskCompletionBufferSizeLimit(nsName))
@@ -344,15 +453,12 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 			}
 			metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMemoryLimit))
 			return serviceerror.NewWorkflowTaskCompletionBufferLostf(
-				"workflow task completion buffer memory limit reached while buffering page %d", request.GetPageNumber())
+				"workflow task completion buffer memory limit reached while buffering page %d", pageNumber)
 		}
 		metrics.WorkflowTaskCompletionBufferInflightBytes.With(c.metricsHandler).Record(float64(used))
 	}
 
-	c.taskCompletionBuffer.pages[request.GetPageNumber()] = taskCompletionPage{
-		commands:          request.GetCommands(),
-		commandsAndEvents: request.GetCommandsAndEvents(),
-	}
+	c.taskCompletionBuffer.pages[pageNumber] = page
 	c.taskCompletionBuffer.totalSize += pageBytes
 	return nil
 }
@@ -425,6 +531,42 @@ func validatePageRequest(request *workflowservice.RespondWorkflowTaskCompletedRe
 	return nil
 }
 
+// workflowProgressPageBytes is the wire size of a progress page's items.
+func workflowProgressPageBytes(request *workflowservice.CommitWorkflowProgressRequest) int64 {
+	var total int64
+	for _, item := range request.GetItems() {
+		total += int64(proto.Size(item))
+	}
+	return total
+}
+
+// validateProgressPageRequest validates the page fields of a paginated
+// CommitWorkflowProgress request for both the intermediate
+// (AppendWorkflowProgressPage) and final (GetMergedWorkflowProgressPages) paths.
+func validateProgressPageRequest(request *workflowservice.CommitWorkflowProgressRequest) error {
+	if request.GetPageNumber() == 0 && !request.GetIntermediatePage() {
+		return serviceerror.NewInvalidArgument(
+			"validateProgressPageRequest: unexpected non-paginated request")
+	}
+	if request.GetPageNumber() < 0 {
+		return serviceerror.NewInvalidArgument(
+			"workflow progress pagination page number must be non-negative")
+	}
+	if request.GetPageNumber() >= maxWorkflowTaskCompletionPages {
+		return serviceerror.NewInvalidArgumentf(
+			"workflow progress pagination supports at most %d pages", maxWorkflowTaskCompletionPages)
+	}
+	if request.GetExpectedNextEventId() <= 0 {
+		return serviceerror.NewInvalidArgument(
+			"paginated workflow progress requires expected_next_event_id")
+	}
+	if request.GetIntermediatePage() && len(request.GetItems()) == 0 {
+		return serviceerror.NewInvalidArgument(
+			"intermediate workflow progress page must carry at least one item")
+	}
+	return nil
+}
+
 // GetMergedTaskCompletionPages concatenates the buffered intermediate pages
 // (0..finalPageNumber-1) in order, clears the buffer, and returns the merged
 // commands (legacy) or commands_and_events items (ordered formats) to be
@@ -453,20 +595,16 @@ func (c *ContextImpl) GetMergedTaskCompletionPages(
 	if err := validatePageRequest(request); err != nil {
 		return merged, nil, err
 	}
-	// Merged or not, the buffer can't be used again. On error its bytes are
-	// returned right away, on success by the caller after the persist.
-	buffer := c.taskCompletionBuffer
-	release := c.detachTaskCompletionBuffer()
-	finalPageNumber := request.GetPageNumber()
 	// The version comes from the started workflow task, the same authority buffering used,
 	// so a buffer built for a workflow task that has since been superseded on a
 	// higher-version branch (same schedID/attempt) is treated as lost.
-	identity := workflowTaskIdentity{schedID: schedID, attempt: attempt, version: c.startedWorkflowTaskIdentity().version}
-	if buffer == nil || buffer.identity != identity {
-		release()
-		metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMissingBuffer))
-		return merged, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
-			"workflow task completion buffer lost for scheduled event %d attempt %d", schedID, attempt)
+	identity := workflowTaskBufferIdentity(workflowTaskIdentity{
+		schedID: schedID, attempt: attempt, version: c.startedWorkflowTaskIdentity().version,
+	})
+	buffer, pages, release, err := c.takeTaskCompletionBuffer(identity, request.GetPageNumber(),
+		fmt.Sprintf("scheduled event %d attempt %d", schedID, attempt))
+	if err != nil {
+		return merged, nil, err
 	}
 	if format := taskCompletionPageFormat(request); format != buffer.format {
 		release()
@@ -475,16 +613,7 @@ func (c *ContextImpl) GetMergedTaskCompletionPages(
 			format, buffer.format)
 	}
 	ordered := isOrderedTaskCompletionFormat(buffer.format)
-	// Every page in 0..finalPageNumber-1 must be present. A gap means a page was
-	// lost or never sent; merging anyway would silently drop commands.
-	for page := range finalPageNumber {
-		contents, ok := buffer.pages[page]
-		if !ok {
-			release()
-			metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMissingPage))
-			return historyi.MergedTaskCompletionPages{}, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
-				"workflow task completion buffer missing page %d of %d", page, finalPageNumber)
-		}
+	for _, contents := range pages {
 		if ordered {
 			merged.CommandsAndEvents = append(merged.CommandsAndEvents, contents.commandsAndEvents...)
 		} else {
@@ -496,6 +625,75 @@ func (c *ContextImpl) GetMergedTaskCompletionPages(
 	metrics.WorkflowTaskCompletionPaginatedBytes.With(c.metricsHandler).Record(
 		buffer.totalSize + taskCompletionPageBytes(request))
 	return merged, release, nil
+}
+
+// GetMergedWorkflowProgressPages returns the items of the buffered intermediate
+// CommitWorkflowProgress pages (0..finalPageNumber-1) in order, to be prepended to the
+// final page's own items, and clears the buffer. Like GetMergedTaskCompletionPages,
+// the buffer's bytes stay reserved until the caller invokes the returned release func
+// after the transaction is persisted, and a missing buffer, a buffer for another
+// activity attempt or expected next event ID, or a gap returns a typed
+// WorkflowTaskCompletionBufferLost error.
+func (c *ContextImpl) GetMergedWorkflowProgressPages(
+	schedID int64,
+	attempt int32,
+	request *workflowservice.CommitWorkflowProgressRequest,
+) ([]*workflowservice.WorkflowProgressItem, func(), error) {
+	if request.GetIntermediatePage() {
+		return nil, nil, serviceerror.NewInternal(
+			"GetMergedWorkflowProgressPages: expected final page")
+	}
+	if err := validateProgressPageRequest(request); err != nil {
+		c.clearTaskCompletionBuffer()
+		return nil, nil, err
+	}
+	identity := workflowProgressBufferIdentity(schedID, attempt, request.GetExpectedNextEventId())
+	buffer, pages, release, err := c.takeTaskCompletionBuffer(identity, request.GetPageNumber(),
+		fmt.Sprintf("workflow progress of activity scheduled event %d attempt %d at next event %d",
+			schedID, attempt, request.GetExpectedNextEventId()))
+	if err != nil {
+		return nil, nil, err
+	}
+	var items []*workflowservice.WorkflowProgressItem
+	for _, contents := range pages {
+		items = append(items, contents.progressItems...)
+	}
+	metrics.WorkflowTaskCompletionPaginatedBytes.With(c.metricsHandler).Record(
+		buffer.totalSize + workflowProgressPageBytes(request))
+	return items, release, nil
+}
+
+// takeTaskCompletionBuffer detaches the buffer for the final page of the completion
+// identified by identity and returns its pages 0..finalPageNumber-1 in order. Merged
+// or not, the buffer can't be used again: on error its bytes are returned right away,
+// on success by the caller, via the returned release func, after the persist.
+func (c *ContextImpl) takeTaskCompletionBuffer(
+	identity taskCompletionBufferIdentity,
+	finalPageNumber int32,
+	description string,
+) (*TaskCompletionBuffer, []taskCompletionPage, func(), error) {
+	buffer := c.taskCompletionBuffer
+	release := c.detachTaskCompletionBuffer()
+	if buffer == nil || buffer.identity != identity {
+		release()
+		metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMissingBuffer))
+		return nil, nil, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
+			"workflow task completion buffer lost for %s", description)
+	}
+	// Every page in 0..finalPageNumber-1 must be present. A gap means a page was
+	// lost or never sent; merging anyway would silently drop commands.
+	pages := make([]taskCompletionPage, 0, finalPageNumber)
+	for page := range finalPageNumber {
+		contents, ok := buffer.pages[page]
+		if !ok {
+			release()
+			metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMissingPage))
+			return nil, nil, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
+				"workflow task completion buffer missing page %d of %d", page, finalPageNumber)
+		}
+		pages = append(pages, contents)
+	}
+	return buffer, pages, release, nil
 }
 
 func (c *ContextImpl) GetArchetypeID() chasm.ArchetypeID {
