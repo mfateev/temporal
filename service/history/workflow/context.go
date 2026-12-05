@@ -73,10 +73,21 @@ type (
 	// TaskCompletionBuffer holds the intermediate pages of a single in-progress
 	// pagination of RespondWorkflowTaskCompleted requests.
 	TaskCompletionBuffer struct {
-		pages     map[int32][]*commandpb.Command // page_number (0-based) -> commands
-		totalSize int64                          // cumulative size of buffered commands
-		identity  workflowTaskIdentity           // the workflow task this buffer belongs to
-		namespace string                         // namespace name
+		pages     map[int32]taskCompletionPage // page_number (0-based) -> page contents
+		totalSize int64                        // cumulative size of buffered pages
+		identity  workflowTaskIdentity         // the workflow task this buffer belongs to
+		namespace string                       // namespace name
+		// format is the workflow history format shared by every buffered page. Legacy
+		// pages carry commands, ordered pages (COMMANDS_AND_EVENTS, EVENT_DRIVEN) carry
+		// commands_and_events items.
+		format enumspb.WorkflowHistoryFormat
+	}
+
+	// taskCompletionPage is a buffered intermediate page. Only the field matching the
+	// buffer's history format is set.
+	taskCompletionPage struct {
+		commands          []*commandpb.Command
+		commandsAndEvents []*workflowservice.WorkflowTaskCommandOrEvent
 	}
 
 	// TestHookUpdateExecutionRequest is passed only to the test-only
@@ -248,7 +259,8 @@ func (c *ContextImpl) reconcileTaskCompletionBuffer() {
 	}
 }
 
-// AppendTaskCompletionPage buffers the commands of an intermediate page
+// AppendTaskCompletionPage buffers the commands or commands_and_events items of an
+// intermediate page
 func (c *ContextImpl) AppendTaskCompletionPage(
 	schedID int64,
 	attempt int32,
@@ -270,12 +282,23 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 	if c.taskCompletionBuffer != nil && c.taskCompletionBuffer.identity != identity {
 		c.clearTaskCompletionBuffer()
 	}
+	format := taskCompletionPageFormat(request)
+	// All pages of one completion must use the same history format, the merge can't
+	// join legacy commands with ordered items
+	if c.taskCompletionBuffer != nil && c.taskCompletionBuffer.format != format {
+		bufferedFormat := c.taskCompletionBuffer.format
+		c.clearTaskCompletionBuffer()
+		return serviceerror.NewInvalidArgumentf(
+			"workflow task completion page %d uses history format %v but earlier pages use %v",
+			request.GetPageNumber(), format, bufferedFormat)
+	}
 	newPagination := c.taskCompletionBuffer == nil
 	if newPagination {
 		c.taskCompletionBuffer = &TaskCompletionBuffer{
-			pages:     make(map[int32][]*commandpb.Command),
+			pages:     make(map[int32]taskCompletionPage),
 			identity:  identity,
 			namespace: nsName,
+			format:    format,
 		}
 	}
 	// Keep existing page if it is already buffered
@@ -283,7 +306,7 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 		return nil
 	}
 
-	pageBytes := taskCompletionPageBytes(request.Commands)
+	pageBytes := taskCompletionPageBytes(request)
 
 	// Apply per-workflow task limit
 	perWorkflowLimitBytes := int64(c.config.WorkflowTaskCompletionBufferSizeLimit(nsName))
@@ -326,16 +349,37 @@ func (c *ContextImpl) AppendTaskCompletionPage(
 		metrics.WorkflowTaskCompletionBufferInflightBytes.With(c.metricsHandler).Record(float64(used))
 	}
 
-	c.taskCompletionBuffer.pages[request.GetPageNumber()] = request.Commands
+	c.taskCompletionBuffer.pages[request.GetPageNumber()] = taskCompletionPage{
+		commands:          request.GetCommands(),
+		commandsAndEvents: request.GetCommandsAndEvents(),
+	}
 	c.taskCompletionBuffer.totalSize += pageBytes
 	return nil
 }
 
-// taskCompletionPageBytes is the wire size of a page's commands.
-func taskCompletionPageBytes(cmds []*commandpb.Command) int64 {
+// taskCompletionPageFormat returns the history format a page is buffered under.
+// Unspecified means legacy.
+func taskCompletionPageFormat(request *workflowservice.RespondWorkflowTaskCompletedRequest) enumspb.WorkflowHistoryFormat {
+	if request.GetWorkflowHistoryFormat() == enumspb.WORKFLOW_HISTORY_FORMAT_UNSPECIFIED {
+		return enumspb.WORKFLOW_HISTORY_FORMAT_LEGACY
+	}
+	return request.GetWorkflowHistoryFormat()
+}
+
+func isOrderedTaskCompletionFormat(format enumspb.WorkflowHistoryFormat) bool {
+	return format == enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS ||
+		format == enumspb.WORKFLOW_HISTORY_FORMAT_EVENT_DRIVEN
+}
+
+// taskCompletionPageBytes is the wire size of a page's commands and
+// commands_and_events items.
+func taskCompletionPageBytes(request *workflowservice.RespondWorkflowTaskCompletedRequest) int64 {
 	var total int64
-	for _, cmd := range cmds {
+	for _, cmd := range request.GetCommands() {
 		total += int64(proto.Size(cmd))
+	}
+	for _, item := range request.GetCommandsAndEvents() {
+		total += int64(proto.Size(item))
 	}
 	return total
 }
@@ -355,8 +399,26 @@ func validatePageRequest(request *workflowservice.RespondWorkflowTaskCompletedRe
 		return serviceerror.NewInvalidArgumentf(
 			"workflow task completion pagination supports at most %d pages", maxWorkflowTaskCompletionPages)
 	}
-	// An intermediate page with no commands is currently not practical.
-	if request.GetIntermediatePage() && len(request.Commands) == 0 {
+	if !request.GetIntermediatePage() {
+		return nil
+	}
+	// An intermediate page with nothing to buffer is currently not practical.
+	if isOrderedTaskCompletionFormat(taskCompletionPageFormat(request)) {
+		if len(request.GetCommands()) > 0 {
+			return serviceerror.NewInvalidArgument(
+				"intermediate commands_and_events page must not carry commands")
+		}
+		if len(request.GetCommandsAndEvents()) == 0 {
+			return serviceerror.NewInvalidArgument(
+				"intermediate workflow task page must carry at least one commands_and_events item")
+		}
+		return nil
+	}
+	if len(request.GetCommandsAndEvents()) > 0 {
+		return serviceerror.NewInvalidArgument(
+			"commands_and_events requires the ordered workflow history format")
+	}
+	if len(request.GetCommands()) == 0 {
 		return serviceerror.NewInvalidArgument(
 			"intermediate workflow task page must carry at least one command")
 	}
@@ -365,7 +427,9 @@ func validatePageRequest(request *workflowservice.RespondWorkflowTaskCompletedRe
 
 // GetMergedTaskCompletionPages concatenates the buffered intermediate pages
 // (0..finalPageNumber-1) in order, clears the buffer, and returns the merged
-// commands to be prepended to the final page's own commands.
+// commands (legacy) or commands_and_events items (ordered formats) to be
+// prepended to the final page's own. The final page must use the same history
+// format as the buffered pages.
 //
 // On success the buffer's bytes stay reserved in the pagination limiter until
 // the caller invokes the returned release func, which it does once the
@@ -380,13 +444,14 @@ func (c *ContextImpl) GetMergedTaskCompletionPages(
 	schedID int64,
 	attempt int32,
 	request *workflowservice.RespondWorkflowTaskCompletedRequest,
-) ([]*commandpb.Command, func(), error) {
+) (historyi.MergedTaskCompletionPages, func(), error) {
+	var merged historyi.MergedTaskCompletionPages
 	if request.GetIntermediatePage() {
-		return nil, nil, serviceerror.NewInternal(
+		return merged, nil, serviceerror.NewInternal(
 			"GetMergedTaskCompletionPages: expected final page")
 	}
 	if err := validatePageRequest(request); err != nil {
-		return nil, nil, err
+		return merged, nil, err
 	}
 	// Merged or not, the buffer can't be used again. On error its bytes are
 	// returned right away, on success by the caller after the persist.
@@ -400,26 +465,36 @@ func (c *ContextImpl) GetMergedTaskCompletionPages(
 	if buffer == nil || buffer.identity != identity {
 		release()
 		metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMissingBuffer))
-		return nil, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
+		return merged, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
 			"workflow task completion buffer lost for scheduled event %d attempt %d", schedID, attempt)
 	}
+	if format := taskCompletionPageFormat(request); format != buffer.format {
+		release()
+		return merged, nil, serviceerror.NewInvalidArgumentf(
+			"final workflow task completion page uses history format %v but earlier pages use %v",
+			format, buffer.format)
+	}
+	ordered := isOrderedTaskCompletionFormat(buffer.format)
 	// Every page in 0..finalPageNumber-1 must be present. A gap means a page was
 	// lost or never sent; merging anyway would silently drop commands.
-	merged := make([]*commandpb.Command, 0, len(buffer.pages))
 	for page := range finalPageNumber {
-		cmds, ok := buffer.pages[page]
+		contents, ok := buffer.pages[page]
 		if !ok {
 			release()
 			metrics.WorkflowTaskCompletionBufferLost.With(c.metricsHandler).Record(1, metrics.ReasonTag(metrics.BufferLostReasonMissingPage))
-			return nil, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
+			return historyi.MergedTaskCompletionPages{}, nil, serviceerror.NewWorkflowTaskCompletionBufferLostf(
 				"workflow task completion buffer missing page %d of %d", page, finalPageNumber)
 		}
-		merged = append(merged, cmds...)
+		if ordered {
+			merged.CommandsAndEvents = append(merged.CommandsAndEvents, contents.commandsAndEvents...)
+		} else {
+			merged.Commands = append(merged.Commands, contents.commands...)
+		}
 	}
 	// Total completion size = buffered intermediate pages plus the final page (which
 	// is never buffered, so it must be added explicitly)
 	metrics.WorkflowTaskCompletionPaginatedBytes.With(c.metricsHandler).Record(
-		buffer.totalSize + taskCompletionPageBytes(request.Commands))
+		buffer.totalSize + taskCompletionPageBytes(request))
 	return merged, release, nil
 }
 

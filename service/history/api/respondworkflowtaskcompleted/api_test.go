@@ -2186,6 +2186,344 @@ func (s *WorkflowTaskCompletedHandlerSuite) TestWorkflowTaskCompletionPagination
 	})
 }
 
+// orderedTimerItems returns an ordered completion stream with two local timer cycles
+// followed by a trailing workflow completion. Each call builds new items.
+func orderedTimerItems() []*workflowservice.WorkflowTaskCommandOrEvent {
+	startTimer := func(id string, offset time.Duration) *workflowservice.WorkflowTaskCommandOrEvent {
+		return &workflowservice.WorkflowTaskCommandOrEvent{
+			Value: &workflowservice.WorkflowTaskCommandOrEvent_Command{Command: &commandpb.Command{
+				CommandType: enumspb.COMMAND_TYPE_START_TIMER,
+				Attributes: &commandpb.Command_StartTimerCommandAttributes{StartTimerCommandAttributes: &commandpb.StartTimerCommandAttributes{
+					TimerId: id, StartToFireTimeout: durationpb.New(time.Second),
+				}},
+			}},
+			ElapsedSinceTaskDelivery: durationpb.New(offset),
+		}
+	}
+	timerFired := func(position, started int64, id string, offset time.Duration) *workflowservice.WorkflowTaskCommandOrEvent {
+		return &workflowservice.WorkflowTaskCommandOrEvent{
+			Value: &workflowservice.WorkflowTaskCommandOrEvent_Event{Event: &historypb.HistoryEvent{
+				EventId: position, EventType: enumspb.EVENT_TYPE_TIMER_FIRED,
+				Attributes: &historypb.HistoryEvent_TimerFiredEventAttributes{TimerFiredEventAttributes: &historypb.TimerFiredEventAttributes{
+					TimerId: id, StartedEventId: started,
+				}},
+			}},
+			ElapsedSinceTaskDelivery: durationpb.New(offset),
+		}
+	}
+	return []*workflowservice.WorkflowTaskCommandOrEvent{
+		startTimer("a", 0),
+		timerFired(2, 1, "a", time.Second),
+		startTimer("b", time.Second),
+		timerFired(4, 3, "b", 2*time.Second),
+		{
+			Value: &workflowservice.WorkflowTaskCommandOrEvent_Command{Command: &commandpb.Command{
+				CommandType: enumspb.COMMAND_TYPE_COMPLETE_WORKFLOW_EXECUTION,
+				Attributes: &commandpb.Command_CompleteWorkflowExecutionCommandAttributes{
+					CompleteWorkflowExecutionCommandAttributes: &commandpb.CompleteWorkflowExecutionCommandAttributes{},
+				},
+			}},
+			ElapsedSinceTaskDelivery: durationpb.New(2 * time.Second),
+		},
+	}
+}
+
+func orderedIntermediatePage(
+	taskToken []byte,
+	pageNumber int32,
+	items []*workflowservice.WorkflowTaskCommandOrEvent,
+) *workflowservice.RespondWorkflowTaskCompletedRequest {
+	return &workflowservice.RespondWorkflowTaskCompletedRequest{
+		TaskToken:             taskToken,
+		Identity:              "ordered-worker",
+		WorkflowHistoryFormat: enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS,
+		IntermediatePage:      true,
+		PageNumber:            pageNumber,
+		CommandsAndEvents:     items,
+	}
+}
+
+func orderedFinalPage(
+	taskToken []byte,
+	pageNumber int32,
+	items []*workflowservice.WorkflowTaskCommandOrEvent,
+) *workflowservice.RespondWorkflowTaskCompletedRequest {
+	return &workflowservice.RespondWorkflowTaskCompletedRequest{
+		TaskToken:                      taskToken,
+		Identity:                       "ordered-worker",
+		WorkflowHistoryFormat:          enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS,
+		ElapsedSinceTaskDeliveryAtSend: durationpb.New(2 * time.Second),
+		PageNumber:                     pageNumber,
+		CommandsAndEvents:              items,
+	}
+}
+
+func (s *WorkflowTaskCompletedHandlerSuite) invokeCompletion(
+	tv *testvars.TestVars,
+	request *workflowservice.RespondWorkflowTaskCompletedRequest,
+) (*historyservice.RespondWorkflowTaskCompletedResponse, error) {
+	return s.workflowTaskCompletedHandler.Invoke(context.Background(), &historyservice.RespondWorkflowTaskCompletedRequest{
+		NamespaceId:     tv.NamespaceID().String(),
+		CompleteRequest: request,
+	})
+}
+
+func (s *WorkflowTaskCompletedHandlerSuite) newOrderedPaginationWorkflow(paginationEnabled bool) (*testvars.TestVars, historyi.WorkflowContext, []byte) {
+	tv := testvars.New(s.T())
+	tv = tv.WithRunID(tv.Any().RunID())
+	s.mockNamespaceCache.EXPECT().GetNamespaceByID(tv.NamespaceID()).Return(tv.Namespace(), nil).AnyTimes()
+	s.workflowTaskCompletedHandler.config.EnableWorkflowTaskCompletionPagination = func(string) bool { return paginationEnabled }
+	wfContext, taskToken := s.createStartedWorkflowWithStartedWFT(tv)
+	return tv, wfContext, taskToken
+}
+
+func (s *WorkflowTaskCompletedHandlerSuite) TestOrderedWorkflowTaskCompletionPagination() {
+	// Each subtest gets fresh mocks, so the unpaginated reference history is recorded
+	// in its own subtest.
+	var expected []*historypb.HistoryEvent
+	s.Run("Unpaginated reference completion", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		unpaginatedHistory := s.captureWrittenHistory(1)
+		_, err := s.invokeCompletion(tv, orderedFinalPage(taskToken, 0, orderedTimerItems()))
+		s.NoError(err)
+		expected = <-unpaginatedHistory
+	})
+
+	s.Run("Three page completion matches the unpaginated history", func() {
+		s.Require().NotEmpty(expected)
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		items := orderedTimerItems()
+		resp, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, items[:2]))
+		s.NoError(err)
+		s.NotNil(resp)
+		resp, err = s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 1, items[2:3]))
+		s.NoError(err)
+		s.NotNil(resp)
+		paginatedHistory := s.captureWrittenHistory(1)
+		_, err = s.invokeCompletion(tv, orderedFinalPage(taskToken, 2, items[3:]))
+		s.NoError(err)
+		actual := <-paginatedHistory
+
+		s.EqualHistoryEvents(`
+  4 TimerStarted
+  5 TimerFired
+  6 TimerStarted
+  7 TimerFired
+  8 WorkflowTaskCompleted
+  9 WorkflowExecutionCompleted`, actual)
+		s.Require().Len(actual, len(expected))
+		for i := range expected {
+			s.Equal(
+				expected[i].GetEventTime().AsTime().Sub(expected[0].GetEventTime().AsTime()),
+				actual[i].GetEventTime().AsTime().Sub(actual[0].GetEventTime().AsTime()),
+				"event %d time offset", expected[i].GetEventId())
+			want := common.CloneProto(expected[i])
+			got := common.CloneProto(actual[i])
+			want.EventTime, got.EventTime = nil, nil
+			want.TaskId, got.TaskId = 0, 0
+			protorequire.ProtoEqual(s.T(), want, got)
+		}
+		s.Equal(int64(4), actual[1].GetTimerFiredEventAttributes().GetStartedEventId())
+		s.Equal(int64(6), actual[3].GetTimerFiredEventAttributes().GetStartedEventId())
+	})
+
+	s.Run("Pending activity position points into an earlier page", func() {
+		tv, wfContext, taskToken := s.newOrderedPaginationWorkflow(true)
+		scheduleActivity := &workflowservice.WorkflowTaskCommandOrEvent{
+			ElapsedSinceTaskDelivery: durationpb.New(0),
+			Value: &workflowservice.WorkflowTaskCommandOrEvent_Command{Command: &commandpb.Command{
+				CommandType: enumspb.COMMAND_TYPE_SCHEDULE_ACTIVITY_TASK,
+				Attributes: &commandpb.Command_ScheduleActivityTaskCommandAttributes{
+					ScheduleActivityTaskCommandAttributes: &commandpb.ScheduleActivityTaskCommandAttributes{
+						ActivityId: "local-activity", ActivityType: &commonpb.ActivityType{Name: "activity"},
+						TaskQueue: tv.TaskQueue(), StartToCloseTimeout: durationpb.New(time.Minute),
+						RetryPolicy: &commonpb.RetryPolicy{InitialInterval: durationpb.New(time.Second), MaximumAttempts: 5},
+					},
+				},
+			}},
+		}
+		startTimer := &workflowservice.WorkflowTaskCommandOrEvent{
+			ElapsedSinceTaskDelivery: durationpb.New(0),
+			Value: &workflowservice.WorkflowTaskCommandOrEvent_Command{Command: &commandpb.Command{
+				CommandType: enumspb.COMMAND_TYPE_START_TIMER,
+				Attributes: &commandpb.Command_StartTimerCommandAttributes{StartTimerCommandAttributes: &commandpb.StartTimerCommandAttributes{
+					TimerId: "timer", StartToFireTimeout: durationpb.New(time.Hour),
+				}},
+			}},
+		}
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, []*workflowservice.WorkflowTaskCommandOrEvent{scheduleActivity}))
+		s.NoError(err)
+		_, err = s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 1, []*workflowservice.WorkflowTaskCommandOrEvent{startTimer}))
+		s.NoError(err)
+
+		// The final page carries no items of its own, only the handoff for the
+		// activity scheduled on page 0.
+		final := orderedFinalPage(taskToken, 2, nil)
+		final.PendingActivities = []*workflowservice.PendingActivityHandoff{{
+			ScheduledCommandPosition: 1, Attempt: 2, RunningLocally: true,
+			LastFailure:               &failurepb.Failure{Message: "first attempt failed"},
+			LastAttemptCompleteOffset: durationpb.New(time.Second),
+			StartedOffset:             durationpb.New(2 * time.Second),
+		}}
+		writtenHistory := s.captureWrittenHistory(1)
+		resp, err := s.invokeCompletion(tv, final)
+		s.NoError(err)
+		s.EqualHistoryEvents(`
+  4 ActivityTaskScheduled
+  5 WorkflowTaskCompleted
+  6 TimerStarted`, <-writtenHistory)
+
+		ms, err := wfContext.LoadMutableState(context.Background(), s.workflowTaskCompletedHandler.shardContext)
+		s.NoError(err)
+		ai, ok := ms.GetActivityInfo(4)
+		s.True(ok)
+		s.Equal(int32(2), ai.GetAttempt())
+		s.Equal("first attempt failed", ai.GetRetryLastFailure().GetMessage())
+		s.Equal(common.TransientEventID, ai.GetStartedEventId())
+		s.Len(resp.GetActivityTasks(), 1)
+		s.Equal("local-activity", resp.GetActivityTasks()[0].GetActivityId())
+	})
+
+	s.Run("Buffer lost when an ordered page is missing", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		items := orderedTimerItems()
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, items[:2]))
+		s.NoError(err)
+
+		_, err = s.invokeCompletion(tv, orderedFinalPage(taskToken, 2, items[2:]))
+		var bufferLost *serviceerror.WorkflowTaskCompletionBufferLost
+		s.ErrorAs(err, &bufferLost)
+	})
+
+	s.Run("Buffer lost when the context is evicted between ordered pages", func() {
+		tv, wfContext, taskToken := s.newOrderedPaginationWorkflow(true)
+		items := orderedTimerItems()
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, items[:2]))
+		s.NoError(err)
+
+		wfContext.Clear()
+
+		_, err = s.invokeCompletion(tv, orderedFinalPage(taskToken, 1, items[2:]))
+		var bufferLost *serviceerror.WorkflowTaskCompletionBufferLost
+		s.ErrorAs(err, &bufferLost)
+	})
+
+	s.Run("Legacy intermediate page with ordered final page is rejected", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		_, err := s.invokeCompletion(tv, &workflowservice.RespondWorkflowTaskCompletedRequest{
+			TaskToken:        taskToken,
+			Identity:         "ordered-worker",
+			Commands:         []*commandpb.Command{{CommandType: enumspb.COMMAND_TYPE_RECORD_MARKER}},
+			IntermediatePage: true,
+			PageNumber:       0,
+		})
+		s.NoError(err)
+
+		_, err = s.invokeCompletion(tv, orderedFinalPage(taskToken, 1, orderedTimerItems()))
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.ErrorContains(err, "history format")
+	})
+
+	s.Run("Ordered intermediate page with legacy final page is rejected", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:2]))
+		s.NoError(err)
+
+		_, err = s.invokeCompletion(tv, &workflowservice.RespondWorkflowTaskCompletedRequest{
+			TaskToken:  taskToken,
+			Identity:   "ordered-worker",
+			Commands:   []*commandpb.Command{{CommandType: enumspb.COMMAND_TYPE_RECORD_MARKER}},
+			PageNumber: 1,
+		})
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.ErrorContains(err, "history format")
+	})
+
+	s.Run("Legacy intermediate page after an ordered one is rejected", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:2]))
+		s.NoError(err)
+
+		_, err = s.invokeCompletion(tv, &workflowservice.RespondWorkflowTaskCompletedRequest{
+			TaskToken:        taskToken,
+			Identity:         "ordered-worker",
+			Commands:         []*commandpb.Command{{CommandType: enumspb.COMMAND_TYPE_RECORD_MARKER}},
+			IntermediatePage: true,
+			PageNumber:       1,
+		})
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.ErrorContains(err, "history format")
+	})
+
+	s.Run("Intermediate ordered page with pending activities is rejected", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		page := orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:1])
+		page.PendingActivities = []*workflowservice.PendingActivityHandoff{{ScheduledCommandPosition: 1, Attempt: 1}}
+		_, err := s.invokeCompletion(tv, page)
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.ErrorContains(err, "only commands_and_events items")
+	})
+
+	s.Run("Intermediate ordered page with messages is rejected", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		page := orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:1])
+		page.Messages = []*protocolpb.Message{{Id: "message"}}
+		_, err := s.invokeCompletion(tv, page)
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.ErrorContains(err, "only commands_and_events items")
+	})
+
+	s.Run("Empty intermediate ordered page is rejected", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, nil))
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+	})
+
+	s.Run("Ordered final page requires elapsed time at send", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:2]))
+		s.NoError(err)
+
+		final := orderedFinalPage(taskToken, 1, orderedTimerItems()[2:])
+		final.ElapsedSinceTaskDeliveryAtSend = nil
+		_, err = s.invokeCompletion(tv, final)
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.ErrorContains(err, "elapsed time at send")
+	})
+
+	s.Run("Per workflow buffer limit applies to ordered items", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(true)
+		s.workflowTaskCompletedHandler.config.WorkflowTaskCompletionBufferSizeLimit = func(string) int { return 1 }
+		writtenHistory := s.captureWrittenHistory(1)
+
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:1]))
+		var invalidArgument *serviceerror.InvalidArgument
+		s.ErrorAs(err, &invalidArgument)
+		s.EqualHistoryEvents(`
+  4 WorkflowTaskFailed
+  5 WorkflowExecutionTerminated`, <-writtenHistory)
+	})
+
+	s.Run("Ordered pagination rejected when pagination is disabled", func() {
+		tv, _, taskToken := s.newOrderedPaginationWorkflow(false)
+		_, err := s.invokeCompletion(tv, orderedIntermediatePage(taskToken, 0, orderedTimerItems()[:2]))
+		var failedPrecondition *serviceerror.FailedPrecondition
+		s.ErrorAs(err, &failedPrecondition)
+		s.ErrorContains(err, "pagination is disabled")
+
+		_, err = s.invokeCompletion(tv, orderedFinalPage(taskToken, 1, orderedTimerItems()[2:]))
+		s.ErrorAs(err, &failedPrecondition)
+		s.ErrorContains(err, "pagination is disabled")
+	})
+}
+
 func (s *WorkflowTaskCompletedHandlerSuite) createStartedWorkflowWithStartedWFT(tv *testvars.TestVars) (historyi.WorkflowContext, []byte) {
 	ms := workflow.TestLocalMutableState(s.workflowTaskCompletedHandler.shardContext, s.mockEventsCache, tv.Namespace(),
 		tv.WorkflowID(), tv.RunID(), log.NewTestLogger())

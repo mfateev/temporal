@@ -33,6 +33,7 @@ import (
 	"go.temporal.io/server/service/history/tasks"
 	"go.temporal.io/server/service/history/tests"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -676,8 +677,8 @@ func (s *contextSuite) TestTaskCompletionBuffer_Idempotency() {
 
 	merged, _, err := s.workflowContext.GetMergedTaskCompletionPages(schedID, 1, finalPage(1, intermediatePage(1, "final").Commands))
 	s.NoError(err)
-	s.Len(merged, 1)
-	s.Equal("first", merged[0].GetRecordMarkerCommandAttributes().GetMarkerName())
+	s.Len(merged.Commands, 1)
+	s.Equal("first", merged.Commands[0].GetRecordMarkerCommandAttributes().GetMarkerName())
 }
 
 func (s *contextSuite) TestTaskCompletionBuffer_PageCountLimit() {
@@ -944,4 +945,126 @@ func (s *contextSuite) TestLoadMutableState_SpeculativeChasmTransitionFailoverVe
 	_, err := s.workflowContext.LoadMutableState(context.Background(), s.mockShard)
 	s.ErrorIs(err, readErr)
 	s.Nil(s.workflowContext.MutableState)
+}
+
+func orderedIntermediatePage(
+	pageNumber int32,
+	format enumspb.WorkflowHistoryFormat,
+	markerName string,
+) *workflowservice.RespondWorkflowTaskCompletedRequest {
+	return &workflowservice.RespondWorkflowTaskCompletedRequest{
+		IntermediatePage:      true,
+		PageNumber:            pageNumber,
+		WorkflowHistoryFormat: format,
+		CommandsAndEvents: []*workflowservice.WorkflowTaskCommandOrEvent{{
+			Value: &workflowservice.WorkflowTaskCommandOrEvent_Command{Command: &commandpb.Command{
+				CommandType: enumspb.COMMAND_TYPE_RECORD_MARKER,
+				Attributes: &commandpb.Command_RecordMarkerCommandAttributes{
+					RecordMarkerCommandAttributes: &commandpb.RecordMarkerCommandAttributes{MarkerName: markerName},
+				},
+			}},
+		}},
+	}
+}
+
+// TestTaskCompletionBuffer_OrderedPagesMerge verifies that ordered intermediate pages
+// are buffered with their size accounted and merged in page order.
+func (s *contextSuite) TestTaskCompletionBuffer_OrderedPagesMerge() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+	format := enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS
+
+	page1 := orderedIntermediatePage(1, format, "p1")
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, page1))
+	page0 := orderedIntermediatePage(0, format, "p0")
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, page0))
+	expectedSize := int64(proto.Size(page0.CommandsAndEvents[0]) + proto.Size(page1.CommandsAndEvents[0]))
+	s.Equal(expectedSize, s.workflowContext.taskCompletionBuffer.totalSize)
+	s.Equal(expectedSize, budget.Used())
+
+	merged, release, err := s.workflowContext.GetMergedTaskCompletionPages(10, 1, &workflowservice.RespondWorkflowTaskCompletedRequest{
+		PageNumber:            2,
+		WorkflowHistoryFormat: format,
+	})
+	s.NoError(err)
+	s.Empty(merged.Commands)
+	s.Len(merged.CommandsAndEvents, 2)
+	s.Equal("p0", merged.CommandsAndEvents[0].GetCommand().GetRecordMarkerCommandAttributes().GetMarkerName())
+	s.Equal("p1", merged.CommandsAndEvents[1].GetCommand().GetRecordMarkerCommandAttributes().GetMarkerName())
+	s.Equal(expectedSize, budget.Used())
+	release()
+	s.Equal(int64(0), budget.Used())
+}
+
+// TestTaskCompletionBuffer_OrderedPerWorkflowCap verifies the per-workflow limit counts
+// buffered commands_and_events items.
+func (s *contextSuite) TestTaskCompletionBuffer_OrderedPerWorkflowCap() {
+	s.setTaskCompletionBufferSizeLimit(1)
+	s.workflowContext.paginationLimiter = limiter.NewKeyedBytesLimiter()
+
+	err := s.workflowContext.AppendTaskCompletionPage(10, 1,
+		orderedIntermediatePage(0, enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS, "big"))
+	s.ErrorIs(err, ErrTaskCompletionBufferSizeExceeded)
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), s.workflowContext.paginationLimiter.Used())
+}
+
+// TestTaskCompletionBuffer_FormatMismatch verifies that every page of one completion
+// must use the same history format, and that a mismatch drops the buffer.
+func (s *contextSuite) TestTaskCompletionBuffer_FormatMismatch() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	budget := limiter.NewKeyedBytesLimiter()
+	s.workflowContext.paginationLimiter = budget
+	var invalidArgument *serviceerror.InvalidArgument
+
+	// Intermediate page with a different ordered format.
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1,
+		orderedIntermediatePage(0, enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS, "p0")))
+	err := s.workflowContext.AppendTaskCompletionPage(10, 1,
+		orderedIntermediatePage(1, enumspb.WORKFLOW_HISTORY_FORMAT_EVENT_DRIVEN, "p1"))
+	s.ErrorAs(err, &invalidArgument)
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), budget.Used())
+
+	// Legacy final page after an ordered intermediate page.
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1,
+		orderedIntermediatePage(0, enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS, "p0")))
+	_, _, err = s.workflowContext.GetMergedTaskCompletionPages(10, 1, finalPage(1, nil))
+	s.ErrorAs(err, &invalidArgument)
+	s.Nil(s.workflowContext.taskCompletionBuffer)
+	s.Equal(int64(0), budget.Used())
+
+	// Ordered final page after a legacy intermediate page. Unspecified and LEGACY
+	// are the same format.
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, intermediatePage(0, "p0")))
+	_, _, err = s.workflowContext.GetMergedTaskCompletionPages(10, 1, &workflowservice.RespondWorkflowTaskCompletedRequest{
+		PageNumber:            1,
+		WorkflowHistoryFormat: enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS,
+	})
+	s.ErrorAs(err, &invalidArgument)
+	s.NoError(s.workflowContext.AppendTaskCompletionPage(10, 1, intermediatePage(0, "p0")))
+	merged, release, err := s.workflowContext.GetMergedTaskCompletionPages(10, 1, &workflowservice.RespondWorkflowTaskCompletedRequest{
+		PageNumber:            1,
+		WorkflowHistoryFormat: enumspb.WORKFLOW_HISTORY_FORMAT_LEGACY,
+	})
+	s.NoError(err)
+	s.Len(merged.Commands, 1)
+	release()
+	s.Equal(int64(0), budget.Used())
+}
+
+// TestTaskCompletionBuffer_OrderedPageContents verifies that an intermediate ordered
+// page must carry items and no legacy commands.
+func (s *contextSuite) TestTaskCompletionBuffer_OrderedPageContents() {
+	s.setTaskCompletionBufferSizeLimit(0)
+	var invalidArgument *serviceerror.InvalidArgument
+
+	empty := orderedIntermediatePage(0, enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS, "p0")
+	empty.CommandsAndEvents = nil
+	s.ErrorAs(s.workflowContext.AppendTaskCompletionPage(10, 1, empty), &invalidArgument)
+
+	withCommands := orderedIntermediatePage(0, enumspb.WORKFLOW_HISTORY_FORMAT_COMMANDS_AND_EVENTS, "p0")
+	withCommands.Commands = intermediatePage(0, "legacy").Commands
+	s.ErrorAs(s.workflowContext.AppendTaskCompletionPage(10, 1, withCommands), &invalidArgument)
 }

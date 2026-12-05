@@ -22,6 +22,14 @@ type (
 	// the error so the in-memory copy will be thrown away.
 	ReleaseWorkflowContextFunc func(err error)
 
+	// MergedTaskCompletionPages holds the contents of the buffered intermediate pages
+	// of a paginated workflow task completion, in page order. Only the field that
+	// matches the completion's history format is set.
+	MergedTaskCompletionPages struct {
+		Commands          []*commandpb.Command
+		CommandsAndEvents []*workflowservice.WorkflowTaskCommandOrEvent
+	}
+
 	WorkflowContext interface {
 		GetWorkflowKey() definition.WorkflowKey
 		GetArchetypeID() chasm.ArchetypeID
@@ -131,15 +139,18 @@ type (
 		// TODO (alex-update): move this from workflow context.
 		UpdateRegistry(ctx context.Context) update.Registry
 
-		// AppendTaskCompletionPage buffers an intermediate page's commands, keyed by
-		// page number. The buffer lives on the cached context and is reclaimed by
+		// AppendTaskCompletionPage buffers an intermediate page, keyed by page number.
+		// A page carries either legacy commands or ordered commands_and_events items,
+		// matching its workflow history format; every page of one completion must use
+		// the same format. The buffer lives on the cached context and is reclaimed by
 		// Clear().
 		AppendTaskCompletionPage(schedID int64, attempt int32, request *workflowservice.RespondWorkflowTaskCompletedRequest) error
 		// GetMergedTaskCompletionPages concatenates the buffered intermediate pages
 		// (0..finalPageNumber-1) in order, clears the buffer, and returns the merged
-		// commands to be prepended to the final page's own commands. On success the
-		// buffer's bytes stay reserved in the pagination limiter until the caller
-		// invokes the returned release func after the transaction is persisted.
-		GetMergedTaskCompletionPages(schedID int64, attempt int32, request *workflowservice.RespondWorkflowTaskCompletedRequest) ([]*commandpb.Command, func(), error)
+		// commands or commands_and_events items to be prepended to the final page's
+		// own. The final page's history format must match the buffered pages. On
+		// success the buffer's bytes stay reserved in the pagination limiter until the
+		// caller invokes the returned release func after the transaction is persisted.
+		GetMergedTaskCompletionPages(schedID int64, attempt int32, request *workflowservice.RespondWorkflowTaskCompletedRequest) (MergedTaskCompletionPages, func(), error)
 	}
 )
