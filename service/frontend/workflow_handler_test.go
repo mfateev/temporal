@@ -4899,6 +4899,32 @@ func (s *WorkflowHandlerSuite) TestStartBatchOperation_UpdateWorkflowOptionsOper
 	s.ErrorContains(err, errWorkflowTimeSkippingNotEnabled.Error())
 }
 
+func (s *WorkflowHandlerSuite) TestCommitWorkflowProgress_DisabledForNamespace() {
+	config := s.newConfig()
+	config.EnableWorkflowProgressCommit = func(name string) bool { return name == "another-namespace" }
+	wh := s.getWorkflowHandler(config)
+	ns := namespace.NewLocalNamespaceForTest(
+		&persistencespb.NamespaceInfo{Id: s.testNamespaceID.String(), Name: s.testNamespace.String()},
+		&persistencespb.NamespaceConfig{Retention: timestamp.DurationFromDays(1)},
+		cluster.TestCurrentClusterName,
+	)
+	s.mockNamespaceCache.EXPECT().GetNamespaceByID(s.testNamespaceID).Return(ns, nil)
+	token, err := s.tokenSerializer.Serialize(&tokenspb.Task{
+		NamespaceId: s.testNamespaceID.String(), WorkflowId: "WORKFLOW_ID", RunId: "RUN_ID",
+		ScheduledEventId: 5, Attempt: 1,
+	})
+	s.NoError(err)
+
+	// The strict gomock controller fails the test if the request reaches the history client.
+	_, err = wh.CommitWorkflowProgress(context.Background(), &workflowservice.CommitWorkflowProgressRequest{
+		Namespace: s.testNamespace.String(), ActivityTaskToken: token, Identity: "local-worker",
+		ExpectedNextEventId: 6, TimeAnchorEventId: 3,
+		ActivityOutcome: &workflowservice.CommitWorkflowProgressRequest_CompletedResult{CompletedResult: payloads.EncodeString("done")},
+	})
+	var disabled *serviceerror.FailedPrecondition
+	s.ErrorAs(err, &disabled)
+}
+
 func (s *WorkflowHandlerSuite) newConfig() *Config {
 	return NewConfig(dc.NewNoopCollection(), numHistoryShards)
 }
