@@ -726,9 +726,11 @@ func (handler *WorkflowTaskCompletedHandler) Invoke(
 		)
 	} else {
 		// If completedEvent is not nil (which means that this WT wasn't speculative)
-		// OR new WT is normal, then mutable state needs to be persisted.
+		// OR the WT failed (its failure event must be written; ordered completions have
+		// no completedEvent yet when they fail before processing, and a terminating
+		// failure schedules no new WT) OR new WT is normal, then mutable state needs to be persisted.
 		// Otherwise, (both current and new WT are speculative) mutable state is updated in memory only but not persisted.
-		if completedEvent != nil || newWorkflowTaskType == enumsspb.WORKFLOW_TASK_TYPE_NORMAL {
+		if completedEvent != nil || wtFailedCause != nil || newWorkflowTaskType == enumsspb.WORKFLOW_TASK_TYPE_NORMAL {
 			updateErr = weContext.UpdateWorkflowExecutionAsActive(ctx, handler.shardContext)
 		}
 	}
