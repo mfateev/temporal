@@ -154,14 +154,7 @@ func (handler *WorkflowTaskCompletedHandler) CommitWorkflowProgress(
 					if !progressCommandAllowed(command) {
 						return nil, serviceerror.NewInvalidArgument("command is unsupported in workflow progress")
 					}
-					// Progress has no Workflow Task completion response path for an eager activity.
-					// Dispatch ordinary schedules through transfer tasks instead of leaving them pending.
-					appliedCommand := command
-					if attrs := command.GetScheduleActivityTaskCommandAttributes(); attrs != nil && attrs.GetRequestEagerExecution() {
-						appliedCommand = proto.Clone(command).(*commandpb.Command)
-						appliedCommand.GetScheduleActivityTaskCommandAttributes().RequestEagerExecution = false
-					}
-					result, err := commandHandler.handleCommand(ctx, appliedCommand, nil)
+					result, err := commandHandler.handleCommand(ctx, command, nil)
 					if err != nil {
 						return nil, err
 					}
@@ -234,6 +227,11 @@ func (handler *WorkflowTaskCompletedHandler) CommitWorkflowProgress(
 					mutations = append(mutations, mutation)
 				}
 			}
+			eagerMutations, err := commandHandler.handleEagerActivityCandidates(ctx)
+			if err != nil {
+				return nil, err
+			}
+			mutations = append(mutations, eagerMutations...)
 			if err := commandHandler.flushWorkerCommandsTasks(); err != nil {
 				return nil, err
 			}
